@@ -18,6 +18,8 @@ Er versteht und spricht rund 40 Sprachen – Sie wählen selbst, welche benutzt 
    nur diese werden erkannt und gesprochen), Stimme, Mikrofon.
 
 Bricht die Installation ab, einfach `Installieren.bat` erneut starten – fertige Schritte werden übersprungen.
+Erscheint kein Installer-Fenster oder klappt es dort nicht, **`Installieren (Textfenster).bat`** starten –
+das ist derselbe Installer im normalen Textfenster.
 Optionen: `Installieren.bat -NurCPU` (ohne Grafikkarte), `Installieren.bat -OhneDenkmodell`.
 
 ## Voraussetzungen

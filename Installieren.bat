@@ -23,7 +23,7 @@ echo   Alles wird in diesen Ordner geladen - nichts systemweit.
 echo   Kann jederzeit erneut gestartet werden, um Fehlendes
 echo   zu ergaenzen oder zu reparieren.
 echo  ============================================================
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\installieren.ps1" %1 %2
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\installieren.ps1" %1 %2 %3
 if errorlevel 2 (
   echo.
   echo  Installation abgebrochen.

@@ -115,6 +115,8 @@ Er versteht und spricht rund 40 Sprachen – Sie wählen selbst, welche benutzt 
    nur diese werden erkannt und gesprochen), Stimme, Mikrofon.
 
 Bricht die Installation ab, einfach `Installieren.bat` erneut starten – fertige Schritte werden übersprungen.
+Erscheint kein Installer-Fenster oder klappt es dort nicht, **`Installieren (Textfenster).bat`** starten –
+das ist derselbe Installer im normalen Textfenster.
 Optionen: `Installieren.bat -NurCPU` (ohne Grafikkarte), `Installieren.bat -OhneDenkmodell`.
 
 ## Voraussetzungen
@@ -236,7 +238,7 @@ def main():
             copied += 1
     if (EDITION / "installer").is_dir():
         shutil.copytree(EDITION / "installer", target / "installer", dirs_exist_ok=True)
-    for name in ("Installieren.bat", "run_jarvis.py", "LICENSE"):
+    for name in ("Installieren.bat", "Installieren (Textfenster).bat", "run_jarvis.py", "LICENSE"):
         if (EDITION / name).is_file():
             shutil.copy2(EDITION / name, target / name)
 
