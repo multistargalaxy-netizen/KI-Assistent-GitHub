@@ -67,6 +67,8 @@ MENUS = [
       "shelly", "geraete steuern", "haussteuerung"), ("studio", "smarthome", "Zuhause & Automatik · Smart Home")),
     (("agenten", "agenten baukasten", "agentenbaukasten", "agent baukasten", "eigene agenten"), ("studio", "agenten", "Zuhause & Automatik · Agenten")),
     (("api befehle", "apis", "api", "schnittstellen"), ("studio", "apis", "Verbindungen · API-Befehle")),
+    (("was ist aktiv", "uebersicht", "status", "statusuebersicht", "was laeuft", "was ist eingerichtet", "ampel"),
+     ("studio", "uebersicht", "Verbindungen · Was ist aktiv?")),
     (("online dienste", "onlinedienste", "dienste", "konten", "google", "gmail", "facebook", "bitbucket"), ("studio", "dienste", "Verbindungen · Online-Dienste")),
     (("bedeutungssuche", "bedeutungs suche", "semantische suche"), ("studio", "bedeutung", "Wissen · Bedeutungssuche")),
     (("profile", "profil", "profilwechsel"), ("studio", "profile", "System · Profile")),

@@ -3,7 +3,7 @@ import { uploadFile } from './StudioPanel.jsx'
 
 // Neue Bereiche nach dem Vorbild von PyGPT – alles läuft in Solaris selbst.
 import { WZ_SECTIONS } from './wzSections.js'
-import { DIENST_LINKS, oeffnen } from './zugangHilfe.js'
+import { DIENST_LINKS, GRUPPEN, ZUGAENGE, oeffnen } from './zugangHilfe.js'
 export { WZ_SECTIONS }
 
 const goTo = section => dispatchEvent(new CustomEvent('solaris:navigate', { detail: { tab: 'studio', section } }))
@@ -693,6 +693,7 @@ export default function WerkzeugPanel({ section, wz, send }) {
     {section === 'sprache' && <Sprache wz={wz} send={send} />}
     {section === 'papierkorb' && <Papierkorb wz={wz} send={send} />}
     {section === 'smarthome' && <SmartHome wz={wz} send={send} />}
+    {section === 'uebersicht' && <Uebersicht wz={wz} send={send} />}
   </>
 }
 
@@ -836,5 +837,121 @@ export function UpdatePanel({ wz, send }) {
         {u.token && <button type="button" className="text-button" onClick={() => confirm('GitHub-Token entfernen?') && send('wz_update_zugang', { value: '' })}>Entfernen</button>}</div>
     </details>
     <p className="wz-meta">Beim Start prüft Solaris automatisch, ob es ein Update gibt. Du kannst auch sagen: „Such nach Updates“.</p>
+  </div>
+}
+
+// ---------------------------------------------------------------- Übersicht: Was ist aktiv?
+const GEHIRN = { ollama: 'Ollama (lokal)', gemini: 'Google Gemini', groq: 'Groq', openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Claude' }
+const AMPEL = { gruen: ['🟢', 'Aktiv'], orange: ['🟠', 'Achtung'], rot: ['🔴', 'Problem'], grau: ['⚪', 'Optional'] }
+const ziel = (tab, section) => () => dispatchEvent(new CustomEvent('solaris:navigate', { detail: { tab, section } }))
+
+function uebersichtGruppen(d) {
+  const gruppen = []
+  const zugang = Object.fromEntries((d.zugaenge ?? []).map(z => [z.key, z]))
+  const tests = d.tests ?? {}
+  const datum = sekunden => new Date(sekunden * 1000).toLocaleDateString('de-DE')
+  // Solaris selbst
+  const selbst = (d.diagnose?.checks ?? []).map(c => ({ name: c.text, ampel: c.ok ? 'gruen' : 'orange', text: c.ok ? 'Bereit' : 'Bitte prüfen – Details im Startbericht' }))
+  const u = d.update ?? {}
+  selbst.push(u.verfuegbar ? { name: 'Version', ampel: 'orange', text: `Version ${u.aktuell} – Update auf ${u.neu} verfügbar`, los: ziel('settings', 'update'), knopf: 'Zum Update' }
+    : { name: 'Version', ampel: u.neu ? 'gruen' : 'grau', text: `Version ${u.aktuell ?? '?'}${u.neu ? ' – aktuell' : ' – Update-Prüfung noch nicht gelaufen'}`, los: ziel('settings', 'update'), knopf: 'Öffnen' })
+  selbst.push(d.sicherung ? { name: 'Sicherung', ampel: 'gruen', text: `Letzte Sicherung am ${datum(d.sicherung)}`, los: ziel('studio', 'sicherung'), knopf: 'Öffnen' }
+    : { name: 'Sicherung', ampel: 'grau', text: 'Noch keine Sicherung – empfohlen, geht mit einem Klick', los: ziel('studio', 'sicherung'), knopf: 'Sichern' })
+  gruppen.push({ name: 'Solaris selbst', zeilen: selbst, notizen: d.diagnose?.notes })
+  // Gehirn
+  const g = d.gehirn ?? {}
+  const gehirn = [{ name: 'Gerade aktiv', ampel: g.grund ? 'orange' : g.aktiv ? 'gruen' : 'grau',
+    text: g.aktiv ? `${GEHIRN[g.aktiv] ?? g.aktiv}${g.modell ? ' · ' + g.modell : ''}${g.grund ? ' – ' + g.grund : ''}` : 'Noch keine Antwort gegeben', los: ziel('settings', 'model'), knopf: 'Wechseln' }]
+  for (const [key, id] of [['GEMINI_API_KEY', 'gemini'], ['GROQ_API_KEY', 'groq'], ['OPENROUTER_API_KEY', 'openrouter'], ['ANTHROPIC_API_KEY', 'anthropic'], ['OPENAI_CHAT_MODEL', 'openai']]) {
+    const gesetzt = zugang[key]?.set
+    gehirn.push({ name: GEHIRN[id], ampel: gesetzt ? 'gruen' : 'grau',
+      text: gesetzt ? ((g.verfuegbar ?? []).includes(id) ? 'Eingerichtet und auswählbar' : 'Eingerichtet – nach Neustart auswählbar') : 'Optional – nicht eingerichtet',
+      los: ziel('studio', 'access'), knopf: gesetzt ? 'Ändern' : 'Einrichten' })
+  }
+  gruppen.push({ name: 'KI-Gehirn', zeilen: gehirn })
+  // Zugänge nach Themen
+  for (const gruppe of GRUPPEN.filter(x => !['ki', 'konten', 'zuhause'].includes(x.id))) {
+    const zeilen = Object.entries(ZUGAENGE).filter(([key, info]) => info.gruppe === gruppe.id && zugang[key] && !['OPENAI_CHAT_MODEL', 'ANTHROPIC_CHAT_MODEL'].includes(key))
+      .map(([key, info]) => ({ name: info.name, ampel: zugang[key].set ? 'gruen' : 'grau', text: zugang[key].set ? 'Eingerichtet' : 'Optional – nicht eingerichtet',
+        los: ziel('studio', 'access'), knopf: zugang[key].set ? 'Ändern' : 'Einrichten' }))
+    if (zeilen.length) gruppen.push({ name: gruppe.name, zeilen })
+  }
+  // Online-Konten
+  gruppen.push({ name: 'Online-Konten', zeilen: (d.dienste ?? []).filter(x => x.id !== 'sftp').map(x => {
+    const t = tests[x.id]
+    return { name: x.name, ampel: !x.bereit ? 'grau' : t ? (t.ok ? 'gruen' : 'rot') : 'gruen',
+      text: !x.bereit ? 'Optional – nicht verbunden' : t ? (t.ok ? 'Verbunden – Test erfolgreich' : 'Test fehlgeschlagen: ' + t.text.replace(/^Fehler:\s*/, '')) : 'Verbunden',
+      los: ziel('studio', 'dienste'), knopf: x.bereit ? 'Öffnen' : 'Einrichten' }
+  }) })
+  // Smart Home
+  const sh = d.smarthome ?? {}
+  const aktiveSysteme = (sh.anbieter ?? []).filter(a => a.bereit)
+  const zuhause = aktiveSysteme.map(a => ({ name: a.name, ampel: a.fehler ? 'rot' : 'gruen', text: a.fehler ? 'Problem: ' + a.fehler : 'Verbunden',
+    los: ziel('studio', 'smarthome'), knopf: 'Öffnen' }))
+  zuhause.unshift({ name: 'Geräte', ampel: sh.geraete ? (sh.erreichbar < sh.geraete ? 'orange' : 'gruen') : 'grau',
+    text: sh.geraete ? `${sh.geraete} Geräte, davon ${sh.erreichbar} erreichbar` : 'Noch keine Geräte – optional', los: ziel('studio', 'smarthome'), knopf: sh.geraete ? 'Öffnen' : 'Einrichten' })
+  gruppen.push({ name: 'Smart Home', zeilen: zuhause })
+  // Automatik & Erweiterungen
+  const auto = [
+    { name: 'Zeitplan', ampel: d.zeitplan ? 'gruen' : 'grau', text: d.zeitplan ? `${d.zeitplan} geplante ${d.zeitplan === 1 ? 'Aufgabe' : 'Aufgaben'}` : 'Keine geplanten Aufgaben', los: ziel('studio', 'schedule'), knopf: 'Öffnen' },
+    { name: 'Agenten', ampel: d.agenten ? 'gruen' : 'grau', text: d.agenten ? `${d.agenten} ${d.agenten === 1 ? 'eigener Agent' : 'eigene Agenten'}` : 'Keine eigenen Agenten', los: ziel('studio', 'agenten'), knopf: 'Öffnen' },
+    { name: 'API-Befehle', ampel: d.apis ? 'gruen' : 'grau', text: d.apis ? `${d.apis} ${d.apis === 1 ? 'eigener API-Befehl' : 'eigene API-Befehle'}` : 'Keine – optional', los: ziel('studio', 'apis'), knopf: 'Öffnen' },
+    ...(d.mcp?.length ? d.mcp.map(m => ({ name: 'Erweiterung ' + m.id, ampel: m.status === 'online' ? 'gruen' : m.status === 'disabled' ? 'grau' : m.status === 'connecting' ? 'orange' : 'rot',
+      text: { online: 'Läuft', offline: 'Läuft nicht' + (m.fehler ? ': ' + m.fehler : ''), connecting: 'Verbindet …', disabled: 'Ausgeschaltet' }[m.status] ?? m.status,
+      los: ziel('mcp'), knopf: 'Öffnen' }))
+      : [{ name: 'Erweiterungen', ampel: 'grau', text: 'Keine – optional', los: ziel('mcp'), knopf: 'Öffnen' }]),
+  ]
+  gruppen.push({ name: 'Automatik & Erweiterungen', zeilen: auto })
+  return gruppen
+}
+
+function Uebersicht({ wz, send }) {
+  const d = wz.uebersicht ?? {}
+  const [nurAktiv, setNurAktiv] = useState(false)
+  const [wunsch, setWunsch] = useState('')
+  const [gesendet, setGesendet] = useState(false)
+  useEffect(() => { send('wz_uebersicht', {}) }, [])
+  if (!d.zugaenge) return <p className="studio-empty">Lade Übersicht …</p>
+  const gruppen = uebersichtGruppen(d)
+  const alle = gruppen.flatMap(g => g.zeilen)
+  const zahl = farbe => alle.filter(z => z.ampel === farbe).length
+  return <div className="wz uebersicht">
+    <p className="studio-empty">Hier siehst du auf einen Blick, was eingerichtet ist und läuft. <strong>Grau ist kein Fehler</strong> – das ist nur etwas Freiwilliges,
+      das du (noch) nicht nutzt. Mit dem Knopf rechts kommst du direkt zum Einrichten.</p>
+    <div className="uebersicht-kopf" role="status">
+      <span>🟢 {zahl('gruen')} aktiv</span><span>🟠 {zahl('orange')} Achtung</span><span>🔴 {zahl('rot')} Problem</span><span>⚪ {zahl('grau')} optional</span>
+    </div>
+    <div className="studio-actions">
+      <button type="button" disabled={d.testet} onClick={() => send('wz_uebersicht_testen', {})}>{d.testet ? 'Teste alles …' : 'Alles testen'}</button>
+      <button type="button" className="secondary" onClick={() => send('wz_uebersicht', {})}>Aktualisieren</button>
+      <label className="uebersicht-filter"><input type="checkbox" checked={nurAktiv} onChange={e => setNurAktiv(e.target.checked)} /> Nur Eingerichtetes zeigen</label>
+      {d.getestet && !d.testet && <span className="wz-meta">Zuletzt getestet: {new Date(d.getestet * 1000).toLocaleTimeString('de-DE')}</span>}
+    </div>
+    {gruppen.map(gruppe => {
+      const zeilen = nurAktiv ? gruppe.zeilen.filter(z => z.ampel !== 'grau') : gruppe.zeilen
+      if (!zeilen.length) return null
+      return <section key={gruppe.name} className="zugang-gruppe" aria-label={gruppe.name}>
+        <h3>{gruppe.name}</h3>
+        <div className="studio-list">{zeilen.map(z => <div key={gruppe.name + z.name} className={'studio-row uebersicht-zeile ampel-' + z.ampel}>
+          <div className="studio-row-main"><strong><span aria-hidden="true">{AMPEL[z.ampel][0]} </span>{z.name}</strong>
+            <span><span className="sr-only">{AMPEL[z.ampel][1]}: </span>{z.text}</span></div>
+          {z.los && <div className="studio-row-tools"><button type="button" className="text-button" onClick={z.los}>{z.knopf}</button></div>}
+        </div>)}</div>
+        {gruppe.notizen?.length > 0 && <ul className="wz-meta">{gruppe.notizen.map(n => <li key={n}>{n}</li>)}</ul>}
+      </section>
+    })}
+    <section className="zugang-gruppe" aria-labelledby="uebersicht-wunsch">
+      <h3 id="uebersicht-wunsch">Fehlt etwas? Solaris soll es bauen</h3>
+      <p className="wz-meta">Beschreib in eigenen Worten, was fehlt oder nicht klappt. Der Wunsch kommt auf die Wunschliste unter System › Selbst-Upgrade.
+        Dort klickst du „Jetzt vorbereiten“: Solaris baut und testet es selbst – eingebaut wird erst, wenn du es freigibst. Rückgängig geht jederzeit.</p>
+      <form className="studio-actions" onSubmit={event => { event.preventDefault(); if (wunsch.trim().length < 6) return
+        send('wunsch_add', { text: wunsch.trim() }); setWunsch(''); setGesendet(true) }}>
+        <input className="wz-grow" value={wunsch} onChange={e => { setWunsch(e.target.value); setGesendet(false) }} aria-label="Was fehlt?"
+          placeholder="z. B. Verbindung zu meinem Spotify-Konto, oder: Lampen sollen abends langsam dunkler werden" />
+        <button type="submit" disabled={wunsch.trim().length < 6}>Auf die Wunschliste</button>
+        <button type="button" className="text-button" onClick={ziel('forge')}>Zur Wunschliste</button>
+      </form>
+      {gesendet && <p className="wz-update-ok" role="status">Notiert. Unter System › Selbst-Upgrade auf „Jetzt vorbereiten“ klicken, dann baut Solaris es.</p>}
+    </section>
   </div>
 }

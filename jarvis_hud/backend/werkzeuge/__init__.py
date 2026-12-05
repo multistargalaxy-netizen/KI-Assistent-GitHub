@@ -484,6 +484,26 @@ async def _handle(session, art, m):
             raise ValueError("Für dieses System ist kein Koppeln nötig.")
         await melden(text)
         await _smarthome_senden(session, neu=True)
+    # ---------------- Übersicht: Was ist aktiv?
+    elif art == "uebersicht":
+        await senden(session, "uebersicht", **await _uebersicht(session))
+    elif art == "uebersicht_testen":
+        await senden(session, "uebersicht", testet=True, tests={})
+        bereit = [d["id"] for d in dienste.status() if d["bereit"] and d["id"] != "sftp"]
+
+        async def einer(ident):
+            try:
+                text = await asyncio.wait_for(_dienst_test(session, ident), 20)
+            except asyncio.TimeoutError:
+                text = "Fehler: keine Antwort innerhalb von 20 Sekunden"
+            return ident, {"ok": not str(text).startswith("Fehler"), "text": str(text)[:200]}
+
+        tests = dict(await asyncio.gather(*(einer(i) for i in bereit)))
+        with suppress(Exception):
+            await asyncio.wait_for(smarthome.alle_geraete(neu=True), 25)
+        with suppress(Exception):
+            _UPDATE["info"] = await asyncio.wait_for(aktualisierung.pruefen(), 15)
+        await senden(session, "uebersicht", testet=False, tests=tests, getestet=time.time(), **await _uebersicht(session))
     # ---------------- Update von GitHub
     elif art == "update_status":
         await senden(session, "update", **await asyncio.to_thread(aktualisierung.status))
@@ -611,6 +631,42 @@ async def _bedeutung_vorbereiten(session, wissen):
         LOGGER.exception("Bedeutungs-Suche vorbereiten fehlgeschlagen")
         await session.send("studio_notice", text=f"Bedeutungs-Suche: {fehler}", error=True)
     await senden(session, "bedeutung", arbeit=None, **await asyncio.to_thread(_bedeutung_status, wissen))
+
+
+async def _uebersicht(session):
+    """Alles an einem Ort: was eingerichtet ist, was läuft, wo es hakt."""
+    import json
+
+    import aktualisierung
+    from runtime_config import ROOT
+    from studio.extras import SCHEDULER, SECRETS_STORE
+
+    try:
+        diagnose = json.loads((ROOT / ".runtime/startup-diagnostics.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        diagnose = {}
+    aktiv, modell = getattr(session, "brain_active", (None, None)) or (None, None)
+    try:
+        mcp = [{"id": s.get("id"), "status": s.get("status"), "fehler": s.get("error")}
+               for s in (session.mcp.status().get("servers") or [])]
+    except Exception:
+        mcp = []
+    sicher = await asyncio.to_thread(programm.sicherungen)
+    return {
+        "diagnose": {"checks": diagnose.get("checks", []), "notes": diagnose.get("notes", [])[:6]},
+        "gehirn": {"modus": getattr(session, "brain_mode", None), "aktiv": aktiv, "modell": modell,
+                   "grund": getattr(session, "brain_reason", None),
+                   "verfuegbar": list(getattr(getattr(session, "brain", None), "providers", []) or [])},
+        "zugaenge": [{"key": z["key"], "label": z["label"], "set": z["set"]} for z in await asyncio.to_thread(SECRETS_STORE.status)],
+        "dienste": [{"id": d["id"], "name": d["name"], "bereit": d["bereit"]} for d in dienste.status()],
+        "smarthome": {"anbieter": [{"id": a["id"], "name": a["name"], "bereit": a["bereit"], "fehler": a["fehler"]}
+                                   for a in smarthome.anbieter_status()],
+                      "geraete": len(smarthome._LETZTE["liste"]), "erreichbar": sum(g["erreichbar"] for g in smarthome._LETZTE["liste"])},
+        "apis": len(apis.alle()), "agenten": len(agenten.alle()), "zeitplan": len(SCHEDULER.load()), "mcp": mcp,
+        "update": {**aktualisierung.status(), **({"neu": _UPDATE["info"]["neu"], "verfuegbar": _UPDATE["info"]["verfuegbar"]}
+                                                  if _UPDATE["info"] else {})},
+        "sicherung": sicher[0]["zeit"] if sicher else None,
+    }
 
 
 async def _dienst_test(session, ident):

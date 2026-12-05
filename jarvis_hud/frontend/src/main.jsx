@@ -347,7 +347,7 @@ const AREAS = [
   ['kreativ', 'Kreativ', 'lab', [['lab', 'images', 'Bilder'], ['lab', 'draw', 'Zeichnen'], ['blueprint', null, '3D-Ansicht']]],
   ['zuhause', 'Zuhause & Automatik', 'automatik', [['automatik', 'smarthome', 'Smart Home'], ['routines', null, 'Routinen'],
     ['automatik', 'schedule', 'Zeitplan'], ['automatik', 'shortcuts', 'Kurzbefehle'], ['automatik', 'agenten', 'Agenten'], ['automatik', 'mission', 'Missionen']]],
-  ['verbindungen', 'Verbindungen', 'verbindungen', [['verbindungen', 'dienste', 'Online-Dienste'], ['verbindungen', 'apis', 'API-Befehle'],
+  ['verbindungen', 'Verbindungen', 'verbindungen', [['verbindungen', 'uebersicht', 'Was ist aktiv?'], ['verbindungen', 'dienste', 'Online-Dienste'], ['verbindungen', 'apis', 'API-Befehle'],
     ['verbindungen', 'access', 'Zugänge'], ['mcp', null, 'Erweiterungen']]],
   ['system', 'System', 'syscore', [['settings', 'model', 'KI-Anbieter'], ['syscore', 'model', 'Lokale Modelle'], ['settings', 'audio', 'Stimme & Audio'],
     ['voice', null, 'Sicherheit & Stimmerkennung'], ['settings', 'appearance', 'Aussehen'], ['syscore', 'sprache', 'Sprache'], ['syscore', 'profile', 'Profile'],
@@ -390,7 +390,7 @@ const SEARCH_WORDS = {
   'studio:transkript': 'transkribieren abschreiben audio video text', 'studio:kalender': 'kalender termine notizen tag', 'studio:agenten': 'agenten baukasten agent workflow',
   'studio:apis': 'api befehle schnittstelle webhook', 'studio:dienste': 'google gmail drive youtube x twitter facebook bitbucket tuya video sftp dienste konten',
   'studio:bedeutung': 'bedeutung semantisch suche embeddings', 'studio:profile': 'profile profil umschalten', 'studio:ordner': 'ordner gespräche sortieren',
-  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
+  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:uebersicht': 'übersicht status was ist aktiv aktiv eingerichtet verbunden ampel alles testen läuft funktioniert', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
   'settings:appearance': 'farbe farbauswahl akzentfarbe hologramm kern reaktor avatar gesicht aussehen auge design größe skalierung oberfläche hand tracking lernen bildschirm monitor fernseher auflösung zoom', 'work:notes': 'notiz', 'work:templates': 'prompt vorlage', 'work:history': 'verlauf',
 }
 const STUDIO_GROUPS = {
@@ -399,7 +399,7 @@ const STUDIO_GROUPS = {
   werkzeuge: ['dateien', 'editor', 'terminal', 'browser', 'kalender', 'player', 'transkript', 'canvas', 'camera', 'tools'],
   lab: ['images', 'draw'],
   automatik: ['smarthome', 'schedule', 'shortcuts', 'agenten', 'mission'],
-  verbindungen: ['dienste', 'apis', 'access'],
+  verbindungen: ['uebersicht', 'dienste', 'apis', 'access'],
   syscore: ['model', 'sprache', 'profile', 'sicherung', 'papierkorb'],
 }
 const studioTab = section => Object.keys(STUDIO_GROUPS).find(key => STUDIO_GROUPS[key].includes(section)) ?? 'studio'

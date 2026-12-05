@@ -647,3 +647,10 @@
 .flight-deck .zugaenge .zugang-gruppe h3 small { margin-left: .4rem; color: #8fb8cc; font-weight: 400; font-size: .72rem; }
 .flight-deck .zugang.eingerichtet .studio-row-main span { color: #7ee2a8; }
 .flight-deck .zugang-schritte { margin: .1rem 0 .3rem; padding-left: 1.3rem; display: grid; gap: .15rem; }
+
+/* Übersicht: Was ist aktiv? */
+.flight-deck .uebersicht-kopf { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .85rem; color: #d8ecf6; }
+.flight-deck .uebersicht-filter { display: inline-flex; gap: .3rem; align-items: center; font-size: .78rem; color: #9ccee7; }
+.flight-deck .uebersicht-zeile.ampel-rot .studio-row-main span { color: #ff9a8a; }
+.flight-deck .uebersicht-zeile.ampel-orange .studio-row-main span { color: #ffc46b; }
+.flight-deck .uebersicht-zeile.ampel-gruen .studio-row-main span { color: #7ee2a8; }
