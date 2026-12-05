@@ -2,7 +2,7 @@ import WerkzeugPanel from './Werkzeuge.jsx'
 import { WZ_SECTIONS } from './wzSections.js'
 import React, { useEffect, useRef, useState } from 'react'
 
-export const STUDIO_SECTIONS = { modes: 'Einsatzmodus', mission: 'Missionsplaner', shortcuts: 'Kurzbefehle', presets: 'Persönlichkeiten', chats: 'Logbuch', files: 'Datenkapseln', knowledge: 'Wissensarchiv', images: 'Bildschmiede', schedule: 'Zeitplaner', translate: 'Sprachmatrix', camera: 'Kamera-Auge', draw: 'Holo-Skizze', tools: 'Systeme', model: 'Neuralkern', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
+export const STUDIO_SECTIONS = { modes: 'Modus', mission: 'Missionen', shortcuts: 'Kurzbefehle', presets: 'Persönlichkeiten', chats: 'Gespräche', files: 'Dateien', knowledge: 'Wissensarchiv', images: 'Bilder', schedule: 'Zeitplan', translate: 'Übersetzen', camera: 'Kamera', draw: 'Zeichnen', tools: 'Werkzeugliste', model: 'Lokale Modelle', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
 
 const MEDIA_ACCEPT = '.png,.jpg,.jpeg,.webp,.bmp,.gif,.mp3,.wav,.m4a,.ogg,.flac,.aac,.wma,.opus,.mp4,.mkv,.webm,.mov,.avi,'
 const ACCEPT = MEDIA_ACCEPT + '.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.ini,.cfg,.toml,.log,.py,.js,.jsx,.ts,.tsx,.css,.scss,.java,.c,.h,.cpp,.hpp,.cs,.go,.rs,.php,.rb,.sh,.bat,.ps1,.sql,.kt,.swift,.lua,.r,.tex,.rtf,.srt,.vtt,.html,.htm,.pdf,.docx'

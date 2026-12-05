@@ -8,7 +8,7 @@ export default function McpExtensions({ state, connected, send }) {
   return (
     <section className="panel mcp-panel" aria-labelledby="mcp-title">
       <div className="panel-caption">
-        <h2 id="mcp-title">MCP Extensions</h2>
+        <h2 id="mcp-title">Erweiterungen (MCP)</h2>
         <button type="button" className="secondary" disabled={!connected || reloading}
           onClick={() => send('mcp_reload')}>{reloading ? 'Lädt …' : 'Alle neu laden'}</button>
       </div>

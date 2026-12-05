@@ -326,26 +326,51 @@ const LABELS = { running: 'Läuft', done: 'Erledigt', denied: 'Abgelehnt', faile
 const DEEP_ROLES = ['Architekt', 'Executor', 'Reviewer']
 const TABS = ['hud', 'studio', 'work', 'wissen', 'memory', 'werkzeuge', 'vision', 'lab', 'blueprint', 'automatik', 'routines', 'verbindungen', 'mcp', 'syscore', 'forge', 'voice', 'settings']
 const NAVIGATION = {
-  hud: ['Start', 'core'], studio: ['Kommandozentrale', 'studio'], lab: ['Kreativlabor', 'lab'], syscore: ['Systemkern', 'syscore'], blueprint: ['3D-Viewer', 'viewer'], memory: ['Memory & Vault', 'vault'],
-  routines: ['Routinen', 'routines'], mcp: ['MCP Extensions', 'mcp'],
-  voice: ['Security & Voice', 'voice'], forge: ['JARVIS FORGE', 'forge'],
-  vision: ['Optical Sensor', 'viewer'], work: ['Arbeitsplatz', 'work'], settings: ['Einstellungen', 'settings'],
-  wissen: ['Wissensarchiv', 'wissen'], werkzeuge: ['Werkzeuge', 'werkzeuge'], automatik: ['Automatik', 'automatik'], verbindungen: ['Verbindungen', 'verbindungen'],
+  hud: ['Start', 'core'], studio: ['Gespräch', 'studio'], lab: ['Kreativ', 'lab'], syscore: ['System', 'syscore'], blueprint: ['3D-Ansicht', 'viewer'], memory: ['Erinnerungen', 'vault'],
+  routines: ['Routinen', 'routines'], mcp: ['Erweiterungen', 'mcp'],
+  voice: ['Sicherheit & Stimmerkennung', 'voice'], forge: ['Selbst-Upgrade', 'forge'],
+  vision: ['Bildschirm-Analyse', 'viewer'], work: ['Arbeitsplatz', 'work'], settings: ['Einstellungen', 'settings'],
+  wissen: ['Wissen', 'wissen'], werkzeuge: ['Werkzeuge', 'werkzeuge'], automatik: ['Zuhause & Automatik', 'automatik'], verbindungen: ['Verbindungen', 'verbindungen'],
 }
 
-// Menüleiste: jede Funktion hat einen festen, logischen Platz
-const NAV_GROUPS = [
-  ['Start', ['hud']],
-  ['Gespräch', ['studio', 'work']],
-  ['Wissen', ['wissen', 'memory']],
-  ['Werkzeuge', ['werkzeuge', 'vision']],
-  ['Kreativ', ['lab', 'blueprint']],
-  ['Automatik', ['automatik', 'routines']],
-  ['Verbindungen', ['verbindungen', 'mcp']],
-  ['System', ['syscore', 'forge', 'voice', 'settings']],
+// Menü: acht Bereiche links, darin die Unterpunkte oben. Jeder Unterpunkt ist [Reiter, Abschnitt, Name].
+const AREAS = [
+  ['start', 'Start', 'core', [['hud', null, 'Übersicht']]],
+  ['gespraech', 'Gespräch', 'studio', [['studio', 'modes', 'Modus'], ['studio', 'presets', 'Persönlichkeiten'], ['studio', 'tune', 'Feinabstimmung'],
+    ['studio', 'chats', 'Gespräche'], ['studio', 'ordner', 'Ordner'], ['studio', 'files', 'Dateien'],
+    ['work', 'notes', 'Notizbuch'], ['work', 'templates', 'Prompt-Vorlagen'], ['work', 'history', 'Chatverlauf']]],
+  ['wissen', 'Wissen', 'wissen', [['wissen', 'knowledge', 'Wissensarchiv'], ['memory', null, 'Erinnerungen'],
+    ['wissen', 'bedeutung', 'Bedeutungssuche'], ['wissen', 'translate', 'Übersetzen']]],
+  ['werkzeuge', 'Werkzeuge', 'werkzeuge', [['werkzeuge', 'dateien', 'Dateien'], ['werkzeuge', 'editor', 'Editor'], ['werkzeuge', 'terminal', 'Terminal'],
+    ['werkzeuge', 'browser', 'Browser'], ['werkzeuge', 'kalender', 'Kalender'], ['werkzeuge', 'player', 'Player'], ['werkzeuge', 'transkript', 'Abschrift'],
+    ['werkzeuge', 'canvas', 'HTML-Vorschau'], ['werkzeuge', 'camera', 'Kamera'], ['vision', null, 'Bildschirm-Analyse'], ['werkzeuge', 'tools', 'Werkzeugliste']]],
+  ['kreativ', 'Kreativ', 'lab', [['lab', 'images', 'Bilder'], ['lab', 'draw', 'Zeichnen'], ['blueprint', null, '3D-Ansicht']]],
+  ['zuhause', 'Zuhause & Automatik', 'automatik', [['automatik', 'smarthome', 'Smart Home'], ['routines', null, 'Routinen'],
+    ['automatik', 'schedule', 'Zeitplan'], ['automatik', 'shortcuts', 'Kurzbefehle'], ['automatik', 'agenten', 'Agenten'], ['automatik', 'mission', 'Missionen']]],
+  ['verbindungen', 'Verbindungen', 'verbindungen', [['verbindungen', 'dienste', 'Online-Dienste'], ['verbindungen', 'apis', 'API-Befehle'],
+    ['verbindungen', 'access', 'Zugänge'], ['mcp', null, 'Erweiterungen']]],
+  ['system', 'System', 'syscore', [['settings', 'model', 'KI-Anbieter'], ['syscore', 'model', 'Lokale Modelle'], ['settings', 'audio', 'Stimme & Audio'],
+    ['voice', null, 'Sicherheit & Stimmerkennung'], ['settings', 'appearance', 'Aussehen'], ['syscore', 'sprache', 'Sprache'], ['syscore', 'profile', 'Profile'],
+    ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['settings', 'update', 'Update'], ['forge', null, 'Selbst-Upgrade']]],
 ]
-const NAV_ORDER = NAV_GROUPS.flatMap(([, ids]) => ids)
-const groupOf = tab => NAV_GROUPS.find(([, ids]) => ids.includes(tab))?.[0] ?? ''
+const MENU_ENTRIES = AREAS.flatMap(([area, areaLabel, icon, items]) => items.map(([tab, section, label]) =>
+  ({ key: tab + ':' + (section ?? ''), area, areaLabel, icon, tab, section, label })))
+const AREA_ORDER = AREAS.map(([id]) => id)
+const entryOf = key => MENU_ENTRIES.find(entry => entry.key === key)
+const FAVORITES_KEY = 'solaris-favoriten'
+function loadFavorites() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY))
+    if (Array.isArray(saved)) return saved.filter(entryOf)
+  } catch {}
+  return ['automatik:smarthome']
+}
+// Alte Namen bleiben in der Suche auffindbar
+const OLD_NAMES = { 'vision:': 'optical sensor', 'memory:': 'memory vault gedächtnis', 'mcp:': 'mcp extensions', 'voice:': 'security voice voice-lock stimmprobe',
+  'forge:': 'jarvis forge wunschliste baumeister', 'syscore:model': 'neuralkern ollama modelle', 'werkzeuge:tools': 'systeme plugins', 'blueprint:': 'blueprint viewer',
+  'studio:modes': 'einsatzmodus', 'studio:files': 'datenkapseln', 'studio:chats': 'logbuch', 'lab:images': 'bildschmiede', 'lab:draw': 'holo-skizze',
+  'wissen:translate': 'sprachmatrix', 'werkzeuge:camera': 'kamera-auge', 'automatik:schedule': 'zeitplaner', 'werkzeuge:transkript': 'transkribierer',
+  'werkzeuge:canvas': 'html canvas', 'settings:model': 'ki-modell gehirn', 'settings:appearance': 'oberfläche module' }
 const SEARCH_WORDS = {
   hud: 'start auge dashboard konsole übersicht', studio: 'modus pygpt chat', work: 'notizen vorlagen arbeitsplatz',
   memory: 'gedächtnis vault dokumente erinnerung fakten', lab: 'kreativ bilder zeichnen übersetzen', blueprint: '3d modell viewer stl',
@@ -371,23 +396,23 @@ const SEARCH_WORDS = {
 const STUDIO_GROUPS = {
   studio: ['modes', 'presets', 'tune', 'chats', 'ordner', 'files'],
   wissen: ['knowledge', 'bedeutung', 'translate'],
-  werkzeuge: ['dateien', 'editor', 'terminal', 'browser', 'canvas', 'player', 'transkript', 'kalender', 'tools'],
-  lab: ['images', 'draw', 'camera'],
-  automatik: ['smarthome', 'mission', 'agenten', 'shortcuts', 'schedule'],
+  werkzeuge: ['dateien', 'editor', 'terminal', 'browser', 'kalender', 'player', 'transkript', 'canvas', 'camera', 'tools'],
+  lab: ['images', 'draw'],
+  automatik: ['smarthome', 'schedule', 'shortcuts', 'agenten', 'mission'],
   verbindungen: ['dienste', 'apis', 'access'],
-  syscore: ['model', 'profile', 'sicherung', 'papierkorb', 'sprache'],
+  syscore: ['model', 'sprache', 'profile', 'sicherung', 'papierkorb'],
 }
 const studioTab = section => Object.keys(STUDIO_GROUPS).find(key => STUDIO_GROUPS[key].includes(section)) ?? 'studio'
 const groupSections = tab => Object.fromEntries((STUDIO_GROUPS[tab] ?? []).map(id => [id, STUDIO_SECTIONS[id]]))
 const SETTINGS_SECTIONS = { model: 'KI-Modell', audio: 'Stimme & Audio', appearance: 'Oberfläche & Module', update: 'Update' }
 const WORK_SECTIONS = { notes: 'Notizbuch', templates: 'Prompt-Vorlagen', history: 'Chatverlauf' }
-const SEARCH_ENTRIES = [
-  ...NAV_ORDER.map(tab => ({ tab, label: NAVIGATION[tab][0], path: groupOf(tab), words: SEARCH_WORDS[tab] })),
-  ...Object.entries(STUDIO_SECTIONS).map(([section, label]) => ({ tab: studioTab(section), section, label,
-    path: groupOf(studioTab(section)) + ' › ' + NAVIGATION[studioTab(section)][0], words: SEARCH_WORDS['studio:' + section] })),
-  ...Object.entries(SETTINGS_SECTIONS).map(([section, label]) => ({ tab: 'settings', section, label, path: 'System › Einstellungen', words: SEARCH_WORDS['settings:' + section] })),
-  ...Object.entries(WORK_SECTIONS).map(([section, label]) => ({ tab: 'work', section, label, path: 'Gespräch › Arbeitsplatz', words: SEARCH_WORDS['work:' + section] })),
-].map((entry, index) => ({ ...entry, key: index, text: [entry.label, entry.path, entry.words ?? ''].join(' ').toLowerCase() }))
+const SEARCH_ENTRIES = MENU_ENTRIES.filter(entry => entry.tab !== 'hud').map((entry, index) => {
+  const words = entry.section
+    ? SEARCH_WORDS[(STUDIO_GROUPS[entry.tab] ? 'studio' : entry.tab) + ':' + entry.section]
+    : SEARCH_WORDS[entry.tab]
+  return { ...entry, key: index, path: entry.areaLabel, words: [words, OLD_NAMES[entry.key], STUDIO_SECTIONS[entry.section]].filter(Boolean).join(' '),
+    text: [entry.label, entry.areaLabel, words ?? '', OLD_NAMES[entry.key] ?? ''].join(' ').toLowerCase() }
+})
 
 function ScreenPicker({ screens, onMove, compact = false }) {
   if (!screens.length) return null
@@ -1222,6 +1247,23 @@ function App() {
   const sendVoice = useCallback((type, active) => send(type, { active }), [send])
   const currentPerson = voiceSettings?.people?.find(item => item.id === identity.person)
   const userLabel = (currentPerson?.anrede || currentPerson?.name || 'Sie').toUpperCase()
+  const [favorites, setFavorites] = useState(loadFavorites)
+  const lastInArea = useRef({})
+  const currentKey = tab === 'settings' ? 'settings:' + settingsSection : tab === 'work' ? 'work:' + workSection
+    : STUDIO_GROUPS[tab] ? tab + ':' + studioSection : tab + ':'
+  const currentEntry = entryOf(currentKey) ?? MENU_ENTRIES.find(entry => entry.tab === tab) ?? MENU_ENTRIES[0]
+  useEffect(() => { lastInArea.current[currentEntry.area] = currentEntry.key }, [currentEntry])
+  const openEntry = entry => entry && navigate.current?.({ tab: entry.tab, section: entry.section ?? undefined })
+  const openArea = area => {
+    const entry = entryOf(lastInArea.current[area]) ?? MENU_ENTRIES.find(item => item.area === area)
+    openEntry(entry)
+    requestAnimationFrame(() => document.getElementById('area-' + area)?.focus())
+  }
+  const toggleFavorite = key => setFavorites(current => {
+    const next = current.includes(key) ? current.filter(item => item !== key) : [...current, key].slice(-8)
+    try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(next)) } catch {}
+    return next
+  })
   const openTab = id => {
     setTab(id)
     if (STUDIO_GROUPS[id]) setStudioSection(current => STUDIO_GROUPS[id].includes(current) ? current : STUDIO_GROUPS[id][0])
@@ -1240,6 +1282,7 @@ function App() {
     if (!TABS.includes(event.tab)) return
     if (event.section && STUDIO_SECTIONS[event.section] && (event.tab === 'studio' || STUDIO_GROUPS[event.tab])) event = { ...event, tab: studioTab(event.section) }
     setTab(event.tab)
+    if (STUDIO_GROUPS[event.tab] && !event.section) setStudioSection(current => STUDIO_GROUPS[event.tab].includes(current) ? current : STUDIO_GROUPS[event.tab][0])
     if (event.section) {
       if (STUDIO_GROUPS[event.tab] && STUDIO_SECTIONS[event.section]) setStudioSection(event.section)
       if (event.tab === 'work' && WORK_SECTIONS[event.section]) setWorkSection(event.section)
@@ -1375,7 +1418,7 @@ function App() {
       <div className="workspace">
       <div className="workspace-main v1-grid" data-active-tab={tab} data-rail={railCompact ? 'compact' : 'full'}>
       <header className="topbar">
-        <h1 className={tab === 'hud' ? 'sr-only' : undefined}>{tab === 'hud' ? 'Einsatzkonsole' : NAVIGATION[tab][0]}</h1>
+        <h1 className={tab === 'hud' ? 'sr-only' : undefined}>{tab === 'hud' ? 'Einsatzkonsole' : currentEntry.areaLabel + ' › ' + currentEntry.label}</h1>
         <div className="flight-status">
           <span className="flight-status-light" data-online={connected} aria-hidden="true" />
           <span>{connected ? 'System online' : 'Systemstart'}</span>
@@ -1409,20 +1452,25 @@ function App() {
           onKeyDown={event => {
             if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
             event.preventDefault()
-            const index = NAV_ORDER.indexOf(tab)
-            const next = event.key === 'Home' ? NAV_ORDER[0] : event.key === 'End' ? NAV_ORDER.at(-1) :
-              NAV_ORDER[(index + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : -1) + NAV_ORDER.length) % NAV_ORDER.length]
-            openTab(next)
+            const index = AREA_ORDER.indexOf(currentEntry.area)
+            const next = event.key === 'Home' ? AREA_ORDER[0] : event.key === 'End' ? AREA_ORDER.at(-1) :
+              AREA_ORDER[(index + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : -1) + AREA_ORDER.length) % AREA_ORDER.length]
+            openArea(next)
           }}>
-          {NAV_GROUPS.map(([group, ids]) => <div className="v1-group" key={group} role="presentation">
-            {group !== 'Start' && <span className="v1-group-title" aria-hidden="true">{group}</span>}
-            {ids.map(id => {
-              const [label, icon] = NAVIGATION[id]
-              return <button key={id} type="button" role="tab" id={'tab-' + id} data-icon={icon} aria-selected={tab === id} title={label}
-                aria-controls={id === 'hud' ? 'panel-hud' : STUDIO_GROUPS[id] ? 'panel-studio' : 'panel-' + id} tabIndex={tab === id ? 0 : -1} onClick={() => openTab(id)}>
+          {AREAS.map(([area, label, icon]) => <React.Fragment key={area}>
+            <div className="v1-group" role="presentation">
+              <button type="button" role="tab" id={'area-' + area} data-icon={icon} aria-selected={currentEntry.area === area} title={label}
+                aria-controls="v1-module" tabIndex={currentEntry.area === area ? 0 : -1} onClick={() => openArea(area)}>
                 <div className="deck-nav-icon"><DeckIcon name={icon} /></div><span>{label}</span></button>
-            })}
-          </div>)}
+            </div>
+            {area === 'start' && favorites.length > 0 && <div className="v1-group v1-favorites" role="presentation">
+              <span className="v1-group-title" aria-hidden="true">Favoriten</span>
+              {favorites.map(entryOf).filter(Boolean).map(entry => <button key={entry.key} type="button" className="v1-favorite"
+                tabIndex={-1} title={entry.areaLabel + ' › ' + entry.label} aria-current={currentKey === entry.key ? 'page' : undefined}
+                onClick={() => openEntry(entry)}>
+                <div className="deck-nav-icon"><DeckIcon name={entry.icon} /></div><span>{entry.label}</span></button>)}
+            </div>}
+          </React.Fragment>)}
         </div>
       </nav>
 
@@ -1430,11 +1478,14 @@ function App() {
         {avatar.avatar_groesse === 'gross_mitte' && <AssistantAvatar {...avatarProps} placement="mitte" />}
         <div id="panel-hud" role="tabpanel" aria-labelledby="tab-hud" className="dashboard v1-stage">{reactor}</div>
         <div id="v1-module" className="v1-module" hidden={tab === 'hud'}>
-          {(tab === 'settings' || tab === 'work' || STUDIO_GROUPS[tab]) && <div className="v1-submenu" role="toolbar" aria-label={NAVIGATION[tab][0] + ' – Bereiche'}>
-            {Object.entries(tab === 'settings' ? SETTINGS_SECTIONS : STUDIO_GROUPS[tab] ? groupSections(tab) : WORK_SECTIONS).map(([id, label]) =>
-              <button key={id} type="button" className="secondary"
-                aria-pressed={id === (tab === 'settings' ? settingsSection : STUDIO_GROUPS[tab] ? studioSection : workSection)}
-                onClick={() => tab === 'settings' ? setSettingsSection(id) : STUDIO_GROUPS[tab] ? setStudioSection(id) : setWorkSection(id)}>{label}</button>)}
+          {currentEntry.area !== 'start' && <div className="v1-submenu" role="toolbar" aria-label={currentEntry.areaLabel + ' – Unterpunkte'}>
+            {MENU_ENTRIES.filter(entry => entry.area === currentEntry.area).map(entry =>
+              <button key={entry.key} type="button" className="secondary" aria-pressed={entry.key === currentEntry.key}
+                onClick={() => openEntry(entry)}>{favorites.includes(entry.key) && <span aria-hidden="true">★ </span>}{entry.label}</button>)}
+            <button type="button" className="text-button v1-pin" aria-pressed={favorites.includes(currentEntry.key)}
+              title={favorites.includes(currentEntry.key) ? 'Aus den Favoriten entfernen' : 'Als Favorit links unter Start anheften'}
+              onClick={() => toggleFavorite(currentEntry.key)}>
+              {favorites.includes(currentEntry.key) ? '★ Angeheftet' : '☆ Anheften'}</button>
           </div>}
             <div className="module-right">
               <div id="panel-vision" role="tabpanel" aria-labelledby="tab-vision" hidden={tab !== 'vision'}>

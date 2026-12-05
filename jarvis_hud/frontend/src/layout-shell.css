@@ -632,3 +632,11 @@
 .wz-update-ok { color: #7ee2a8; }
 .wz-update-fehler { color: #ff9a8a; }
 .wz-update-zugang summary { cursor: pointer; color: #9ccee7; }
+
+/* Neues Menü: Bereiche dichter, Favoriten unter Start, Anheften-Knopf */
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs { gap: .2rem; }
+.flight-deck .workspace-main.v1-grid .v1-favorites { margin: .2rem 0 .45rem; }
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-favorite { min-height: 28px; font-size: .68rem; color: #ffd38a; }
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-favorite .deck-nav-icon { height: 22px; opacity: .8; }
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-favorite[aria-current=page] { border-color: #e0a64066; background: #3a2a0e44; }
+.flight-deck .workspace-main.v1-grid .v1-submenu .v1-pin { margin-left: auto; color: #e0a640; font-size: .72rem; white-space: nowrap; }

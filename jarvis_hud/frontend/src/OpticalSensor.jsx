@@ -22,7 +22,7 @@ export default function OpticalSensor({ status, scan, watched, windows, connecte
   const selecting = connected && choosing
   return (
     <section className="panel optical">
-      <div className="panel-caption"><h2>Optical Sensor</h2><span className="bracket">{connected ? captions[status] : captions.offline}</span></div>
+      <div className="panel-caption"><h2>Bildschirm-Analyse</h2><span className="bracket">{connected ? captions[status] : captions.offline}</span></div>
       <div className="optical-body">
         {scan && <ScanImage scan={scan} />}
         {watched && <p className="optical-context">Kontext · {watched.title}</p>}

@@ -515,7 +515,7 @@ export const UI_LANGUAGES = { de: 'Deutsch', en: 'English', fr: 'Français', es:
 function Sprache({ wz, send }) {
   const current = wz.ui?.sprache ?? 'de'
   return <div className="wz">
-    <p className="studio-empty">Die Sprache der Bedienoberfläche (Menüs, Knöpfe, Texte). Solaris übersetzt sie beim ersten Mal mit dem lokalen Modell und merkt sich das Ergebnis. Gespräche bleiben unverändert; die Sprache im Gespräch stellst du unter Security & Voice › Sprachen ein.</p>
+    <p className="studio-empty">Die Sprache der Bedienoberfläche (Menüs, Knöpfe, Texte). Solaris übersetzt sie beim ersten Mal mit dem lokalen Modell und merkt sich das Ergebnis. Gespräche bleiben unverändert; die Sprache im Gespräch stellst du unter System › Sicherheit & Stimmerkennung › Sprachen ein.</p>
     <div className="wz-chips">{Object.entries(UI_LANGUAGES).map(([code, label]) => <button key={code} type="button" className="secondary" aria-pressed={current === code}
       onClick={() => send('wz_ui_sprache', { sprache: code })}>{label}</button>)}</div>
     {current !== 'de' && <p className="wz-meta">{Object.keys(wz.ui?.texte ?? {}).length} Texte übersetzt. Neue Texte werden beim Öffnen der Menüs automatisch nachübersetzt.</p>}
