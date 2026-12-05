@@ -36,8 +36,93 @@ function Schritt([int]$Nummer, [string]$Text) {
 function Info([string]$Text) { Write-Host "       $Text" }
 function Fertig([string]$Text) { Write-Host "       $Text" -ForegroundColor Green }
 function Laden([string]$Url, [string]$Ziel) {
-    Info ("Lade " + (Split-Path $Ziel -Leaf) + ' ...')
-    Invoke-WebRequest -Uri $Url -OutFile $Ziel -UseBasicParsing -Headers @{ 'User-Agent' = 'KI-Assistent-Installer' }
+    # Download mit Prozentanzeige (alle 5 %), damit man bei großen Dateien den Fortschritt sieht
+    $name = Split-Path $Ziel -Leaf
+    Info ("Lade " + $name + ' ...')
+    Add-Type -AssemblyName System.Net.Http
+    $client = New-Object System.Net.Http.HttpClient
+    $client.Timeout = [TimeSpan]::FromMinutes(90)
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('KI-Assistent-Installer')
+    try {
+        $antwort = $client.GetAsync($Url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        $null = $antwort.EnsureSuccessStatusCode()
+        $gesamt = $antwort.Content.Headers.ContentLength
+        $quelle = $antwort.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+        $datei = [System.IO.File]::Create($Ziel)
+        try {
+            $puffer = New-Object byte[] (1MB)
+            $geladen = [long]0
+            $gemeldet = -5
+            while (($n = $quelle.Read($puffer, 0, $puffer.Length)) -gt 0) {
+                $datei.Write($puffer, 0, $n)
+                $geladen += $n
+                if ($gesamt -gt 0) {
+                    $prozent = [int][math]::Floor(100 * $geladen / $gesamt)
+                    if ($prozent -ge $gemeldet + 5) {
+                        $gemeldet = $prozent
+                        Info ('Lade {0} ... {1} % ({2} von {3} MB)' -f $name, $prozent, [int]($geladen / 1MB), [int]($gesamt / 1MB))
+                    }
+                }
+            }
+        } finally { $datei.Dispose(); $quelle.Dispose() }
+    } finally { $client.Dispose() }
+}
+function PipStarte([string[]]$Argumente) {
+    # pip mit Prozentanzeige: "--progress-bar raw" (ab pip 24.1) liefert Zeilen "Progress X of Y"
+    $version = (& $Py -m pip --version) -replace '^pip (\d+)\.(\d+).*$', '$1.$2'
+    $roh = $false
+    try { $roh = ([version]$version -ge [version]'24.1') } catch {}
+    if ($roh) { $Argumente = @($Argumente) + @('--progress-bar', 'raw') }
+    $script:paket = 'Paket'
+    $script:gemeldet = -5
+    & $Py -m pip @Argumente | ForEach-Object {
+        $zeile = [string]$_
+        if ($zeile -match '^Progress (\d+) of (\d+)') {
+            $gesamt = [double]$Matches[2]
+            if ($gesamt -gt 20MB) {
+                $prozent = [int][math]::Floor(100 * [double]$Matches[1] / $gesamt)
+                if ($prozent -ge $script:gemeldet + 5) {
+                    $script:gemeldet = $prozent
+                    Info ('Lade {0} ... {1} % ({2} von {3} MB)' -f $script:paket, $prozent, [int]([double]$Matches[1] / 1MB), [int]($gesamt / 1MB))
+                }
+            }
+        } else {
+            if ($zeile -match '^\s*Downloading (\S+)') { $script:paket = ($Matches[1] -split '-')[0]; $script:gemeldet = -5 }
+            Write-Host $zeile
+        }
+    }
+    if ($LASTEXITCODE -ne 0) { throw "pip meldet Fehler $LASTEXITCODE" }
+}
+function ModellLaden([string]$Name) {
+    # Ollama-Modell über die Schnittstelle laden – mit Prozentanzeige der großen Teile
+    Add-Type -AssemblyName System.Net.Http
+    $client = New-Object System.Net.Http.HttpClient
+    $client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
+    try {
+        $anfrage = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, 'http://127.0.0.1:11500/api/pull')
+        $anfrage.Content = New-Object System.Net.Http.StringContent(('{"name":"' + $Name + '","stream":true}'), [System.Text.Encoding]::UTF8, 'application/json')
+        $antwort = $client.SendAsync($anfrage, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        $null = $antwort.EnsureSuccessStatusCode()
+        $leser = New-Object System.IO.StreamReader($antwort.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+        $teil = ''
+        $gemeldet = -5
+        $fertig = $false
+        while ($null -ne ($zeile = $leser.ReadLine())) {
+            if (-not $zeile.Trim()) { continue }
+            $info = $zeile | ConvertFrom-Json
+            if ($info.error) { throw ('Ollama: ' + $info.error) }
+            if ($info.status -eq 'success') { $fertig = $true }
+            if ($info.total -gt 50MB -and $null -ne $info.completed) {
+                if ($info.digest -ne $teil) { $teil = $info.digest; $gemeldet = -5 }
+                $prozent = [int][math]::Floor(100 * [double]$info.completed / [double]$info.total)
+                if ($prozent -ge $gemeldet + 5) {
+                    $gemeldet = $prozent
+                    Info ('Lade {0} ... {1} % ({2} von {3} MB)' -f $Name, $prozent, [int]($info.completed / 1MB), [int]($info.total / 1MB))
+                }
+            }
+        }
+        if (-not $fertig) { throw "Modell $Name wurde nicht vollständig geladen." }
+    } finally { $client.Dispose() }
 }
 function Entpacken([string]$Zip, [string]$Ziel) {
     if (Test-Path $Ziel) { Remove-Item $Ziel -Recurse -Force }
@@ -201,14 +286,14 @@ try {
     # ------------------------------------------------------------------ 3. Python-Pakete
     $current = 3; Schritt 3 'Programmpakete (PyTorch, Spracherkennung, Stimmen ...)'
     if ($gpu) { $index = 'https://download.pytorch.org/whl/cu128' } else { $index = 'https://download.pytorch.org/whl/cpu' }
-    Starte $Py @('-m', 'pip', 'install', '--no-warn-script-location', 'torch==2.8.0', 'torchaudio==2.8.0', '--index-url', $index)
+    PipStarte @('install', '--no-warn-script-location', 'torch==2.8.0', 'torchaudio==2.8.0', '--index-url', $index)
     $requirements = Join-Path $Hud 'requirements-lock.txt'
     if (-not $gpu) {
         $cpu = Join-Path $Temp 'requirements-cpu.txt'
         [IO.File]::WriteAllLines($cpu, [string[]](Get-Content $requirements | Where-Object { $_ -notmatch '^nvidia-' }))
         $requirements = $cpu
     }
-    try { Starte $Py @('-m', 'pip', 'install', '--no-warn-script-location', '-r', $requirements) }
+    try { PipStarte @('install', '--no-warn-script-location', '-r', $requirements) }
     catch {
         Info 'Zweiter Versuch ohne Abhängigkeitsprüfung ...'
         Starte $Py @('-m', 'pip', 'install', '--no-warn-script-location', '--no-deps', '-r', $requirements)
@@ -311,11 +396,20 @@ try {
         $env:OLLAMA_HOST = '127.0.0.1:11500'
         $env:OLLAMA_NO_CLOUD = '1'
         $service = Start-Process $ollama -ArgumentList 'serve' -WindowStyle Hidden -PassThru
-        Start-Sleep -Seconds 6
+        # warten, bis der Dienst antwortet (höchstens 60 Sekunden)
+        for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 2
+            try { $null = Invoke-RestMethod 'http://127.0.0.1:11500/api/version' -TimeoutSec 2; break } catch {}
+        }
         try {
             foreach ($entry in $models.GetEnumerator()) {
                 Info ("Lade " + $entry.Value.name + ' ...')
-                Starte $ollama @('pull', $entry.Value.name)
+                try { ModellLaden $entry.Value.name }
+                catch {
+                    # Ausweg: wie bisher über das Ollama-Programm laden
+                    Info ('Zweiter Versuch für ' + $entry.Value.name + ' ...')
+                    Starte $ollama @('pull', $entry.Value.name)
+                }
             }
         } finally { Stop-Process -Id $service.Id -Force -ErrorAction SilentlyContinue }
     }

@@ -251,12 +251,25 @@ $Timer.Add_Tick({
             elseif ($i -eq $nummer - 1) { $Zeilen[$i].Text = '▶   ' + $Schritte[$i]; $Zeilen[$i].ForeColor = $Blau; $Zeilen[$i].Font = Schrift 10.5 'Bold' }
         }
     }
-    # Fortschritt: fertige Schritte plus ein langsam wachsender Anteil am laufenden Schritt
+    # Fortschritt: fertige Schritte plus Anteil am laufenden Schritt.
+    # Melden Downloads einen Prozentwert ("… 45 % (120 von 260 MB)"), zeigt die Schrittzeile ihn an.
     if ($script:Aktuell -ge 1) {
         $basis = ($script:Aktuell - 1) * 100
-        $innen = [math]::Min(90, $Balken.Value - $basis + 1)
-        if ($innen -lt 0) { $innen = 0 }
-        $Balken.Value = [math]::Min(999, $basis + $innen)
+        $abschnitt = $text.Substring([math]::Max(0, $text.LastIndexOf('[' + $script:Aktuell + '/10]')))
+        $treffer = [regex]::Matches($abschnitt, '(\d{1,3}) % \(')
+        $name = $Schritte[$script:Aktuell - 1]
+        if ($treffer.Count -gt 0) {
+            $prozent = [int]$treffer[$treffer.Count - 1].Groups[1].Value
+            $Zeilen[$script:Aktuell - 1].Text = '▶   ' + $name + '   ' + $prozent + ' %'
+            $ziel = $basis + [int]($prozent * 0.95)
+            if ($ziel -gt $Balken.Value) { $Balken.Value = [math]::Min(999, $ziel) }
+        } else {
+            $Zeilen[$script:Aktuell - 1].Text = '▶   ' + $name
+            $innen = [math]::Min(90, $Balken.Value - $basis + 1)
+            if ($innen -lt 0) { $innen = 0 }
+            $Balken.Value = [math]::Min(999, $basis + $innen)
+        }
+        if ($Balken.Value -lt $basis) { $Balken.Value = $basis }
         $Prozent.Text = ('{0} %' -f [int]($Balken.Value / 10))
     }
     $dauer = (Get-Date) - $script:Start

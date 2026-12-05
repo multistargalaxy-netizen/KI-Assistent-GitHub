@@ -44,10 +44,19 @@ def download(client, url, target):
     try:
         with client.stream("GET", url) as response:
             response.raise_for_status()
+            total = int(response.headers.get("content-length") or 0)
+            loaded, reported = 0, -10
             with NamedTemporaryFile(dir=target.parent, suffix=".part", delete=False) as file:
                 temporary = Path(file.name)
                 for block in response.iter_bytes(1024 * 1024):
                     file.write(block)
+                    loaded += len(block)
+                    # Fortschritt für den Installer (nur bei größeren Dateien, alle 10 %)
+                    if total > 20 * 1024 * 1024:
+                        percent = loaded * 100 // total
+                        if percent >= reported + 10:
+                            reported = percent
+                            print(f"       Lade {target.name} ... {percent} % ({loaded >> 20} von {total >> 20} MB)", flush=True)
         if not present(temporary):
             raise ValueError(f"Leere Modelldatei: {target.name}")
         os.replace(temporary, target)
