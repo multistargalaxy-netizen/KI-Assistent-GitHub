@@ -707,3 +707,4 @@
 .flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs > .v1-group:first-child button[role=tab] {
   border-color: #2f7ca899; background: #0a2740cc; color: #e2f8ff; font-weight: 700;
 }
+.flight-deck .workspace-main.v1-grid .v1-rail-slim { opacity: .75; }
