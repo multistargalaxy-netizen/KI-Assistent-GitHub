@@ -23,6 +23,12 @@ try {
     exit 0
 }
 [System.Windows.Forms.Application]::EnableVisualStyles()
+$FehlerDatei = Join-Path $Root 'installer-fehler.txt'
+function Merke-Fehler($Fehler) {
+    try { Add-Content -Encoding UTF8 -Path $FehlerDatei -Value ((Get-Date).ToString('s') + '  ' + ($Fehler | Out-String)) } catch {}
+}
+[System.Windows.Forms.Application]::SetUnhandledExceptionMode([System.Windows.Forms.UnhandledExceptionMode]::CatchException)
+[System.Windows.Forms.Application]::add_ThreadException({ param($quelle, $e) Merke-Fehler $e.Exception })
 
 $Schritte = @(
     'Grafikkarte erkennen',
@@ -241,60 +247,67 @@ function Lies-Protokoll {
 $Timer = New-Object System.Windows.Forms.Timer
 $Timer.Interval = 700
 $Timer.Add_Tick({
-    $text = Lies-Protokoll
-    $nummer = 0
-    foreach ($m in [regex]::Matches($text, '\[(\d+)/10\]')) { $nummer = [int]$m.Groups[1].Value }
-    if ($nummer -ne $script:Aktuell -and $nummer -ge 1) {
-        $script:Aktuell = $nummer
-        for ($i = 0; $i -lt $Zeilen.Count; $i++) {
-            if ($i -lt $nummer - 1) { $Zeilen[$i].Text = '✓   ' + $Schritte[$i]; $Zeilen[$i].ForeColor = $Gruen; $Zeilen[$i].Font = Schrift 10.5 }
-            elseif ($i -eq $nummer - 1) { $Zeilen[$i].Text = '▶   ' + $Schritte[$i]; $Zeilen[$i].ForeColor = $Blau; $Zeilen[$i].Font = Schrift 10.5 'Bold' }
+    $beendet = $false
+    $code = 0
+    try {
+        if ($script:Prozess -and $script:Prozess.HasExited) { $beendet = $true; $code = $script:Prozess.ExitCode }
+    } catch { $beendet = $true; $code = 1 }
+    try {
+        $text = Lies-Protokoll
+        $nummer = 0
+        foreach ($m in [regex]::Matches($text, '\[(\d+)/10\]')) { $nummer = [int]$m.Groups[1].Value }
+        if ($nummer -ne $script:Aktuell -and $nummer -ge 1) {
+            $script:Aktuell = $nummer
+            for ($i = 0; $i -lt $Zeilen.Count; $i++) {
+                if ($i -lt $nummer - 1) { $Zeilen[$i].Text = '✓   ' + $Schritte[$i]; $Zeilen[$i].ForeColor = $Gruen; $Zeilen[$i].Font = Schrift 10.5 }
+                elseif ($i -eq $nummer - 1) { $Zeilen[$i].Text = '▶   ' + $Schritte[$i]; $Zeilen[$i].ForeColor = $Blau; $Zeilen[$i].Font = Schrift 10.5 'Bold' }
+            }
         }
-    }
-    # Fortschritt: fertige Schritte plus Anteil am laufenden Schritt.
-    # Melden Downloads einen Prozentwert ("… 45 % (120 von 260 MB)"), zeigt die Schrittzeile ihn an.
-    if ($script:Aktuell -ge 1) {
-        $basis = ($script:Aktuell - 1) * 100
-        $abschnitt = $text.Substring([math]::Max(0, $text.LastIndexOf('[' + $script:Aktuell + '/10]')))
-        $treffer = [regex]::Matches($abschnitt, '(\d{1,3}) % \(')
-        $name = $Schritte[$script:Aktuell - 1]
-        if ($treffer.Count -gt 0) {
-            $prozent = [int]$treffer[$treffer.Count - 1].Groups[1].Value
-            $Zeilen[$script:Aktuell - 1].Text = '▶   ' + $name + '   ' + $prozent + ' %'
-            $ziel = $basis + [int]($prozent * 0.95)
-            if ($ziel -gt $Balken.Value) { $Balken.Value = [math]::Min(999, $ziel) }
-        } else {
-            $Zeilen[$script:Aktuell - 1].Text = '▶   ' + $name
-            $innen = [math]::Min(90, $Balken.Value - $basis + 1)
-            if ($innen -lt 0) { $innen = 0 }
-            $Balken.Value = [math]::Min(999, $basis + $innen)
+        # Fortschritt: fertige Schritte plus Anteil am laufenden Schritt.
+        # Melden Downloads einen Prozentwert ("… 45 % (120 von 260 MB)"), zeigt die Schrittzeile ihn an.
+        if ($script:Aktuell -ge 1) {
+            $basis = ($script:Aktuell - 1) * 100
+            $abschnitt = $text.Substring([math]::Max(0, $text.LastIndexOf('[' + $script:Aktuell + '/10]')))
+            $treffer = [regex]::Matches($abschnitt, '(\d{1,3}) % \(')
+            $name = $Schritte[$script:Aktuell - 1]
+            if ($treffer.Count -gt 0) {
+                $schrittProzent = [int]$treffer[$treffer.Count - 1].Groups[1].Value
+                $Zeilen[$script:Aktuell - 1].Text = '▶   ' + $name + '   ' + $schrittProzent + ' %'
+                $ziel = $basis + [int]($schrittProzent * 0.95)
+                if ($ziel -gt $Balken.Value) { $Balken.Value = [math]::Min(999, $ziel) }
+            } else {
+                $Zeilen[$script:Aktuell - 1].Text = '▶   ' + $name
+                $innen = [math]::Min(90, $Balken.Value - $basis + 1)
+                if ($innen -lt 0) { $innen = 0 }
+                $Balken.Value = [math]::Min(999, $basis + $innen)
+            }
+            if ($Balken.Value -lt $basis) { $Balken.Value = $basis }
+            $Prozent.Text = ('{0} %' -f [int]($Balken.Value / 10))
         }
-        if ($Balken.Value -lt $basis) { $Balken.Value = $basis }
-        $Prozent.Text = ('{0} %' -f [int]($Balken.Value / 10))
-    }
-    $dauer = (Get-Date) - $script:Start
-    $Zeit.Text = 'Laufzeit ' + $dauer.ToString('mm\:ss')
-    if ($dauer.TotalHours -ge 1) { $Zeit.Text = 'Laufzeit ' + $dauer.ToString('h\:mm\:ss') }
+        $dauer = (Get-Date) - $script:Start
+        $Zeit.Text = 'Laufzeit ' + $dauer.ToString('mm\:ss')
+        if ($dauer.TotalHours -ge 1) { $Zeit.Text = 'Laufzeit ' + $dauer.ToString('h\:mm\:ss') }
 
-    # Letzte sinnvolle Zeile als Detail
-    $zeilen = $text -split "`r?`n" | ForEach-Object { $_.Trim() } |
-        Where-Object { $_ -and $_ -notmatch '^[━\-\s]+' -and $_ -notmatch '^\*{5,}' -and $_ -notmatch '^\[\d+/10\]' }
-    if ($zeilen) {
-        $letzte = @($zeilen)[-1]
-        if ($letzte.Length -gt 140) { $letzte = $letzte.Substring(0, 137) + ' …' }
-        $Detail.Text = $letzte
-    }
-
-    if ($script:Prozess -and $script:Prozess.HasExited) {
-        $code = $script:Prozess.ExitCode
+        # Letzte sinnvolle Zeile als Detail
+        $logZeilen = $text -split "`r?`n" | ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and $_ -notmatch '^[━\-\s]+' -and $_ -notmatch '^\*{5,}' -and $_ -notmatch '^\[\d+/10\]' -and $_ -notmatch '^(Endzeit|Ende der Windows|Start der Windows|Startzeit)' }
+        if ($logZeilen) {
+            $letzte = @($logZeilen)[-1]
+            if ($letzte.Length -gt 140) { $letzte = $letzte.Substring(0, 137) + ' …' }
+            $Detail.Text = $letzte
+        }
+    } catch { Merke-Fehler $_ }
+    if ($beendet) {
         $script:Prozess = $null
-        if ($code -eq 0) {
-            Seite-Ende $true ''
-        } else {
-            $fehler = ([regex]::Matches($text, 'Fehler in Schritt[^\r\n]*') | Select-Object -Last 1).Value
-            if (-not $fehler) { $fehler = "Die Installation wurde mit Code $code beendet." }
-            Seite-Ende $false $fehler
-        }
+        try {
+            if ($code -eq 0) {
+                Seite-Ende $true ''
+            } else {
+                $fehler = ([regex]::Matches($text, 'Fehler in Schritt[^\r\n]*') | Select-Object -Last 1).Value
+                if (-not $fehler) { $fehler = "Die Installation wurde mit Code $code beendet." }
+                Seite-Ende $false $fehler
+            }
+        } catch { Merke-Fehler $_; $Timer.Stop() }
     }
 })
 

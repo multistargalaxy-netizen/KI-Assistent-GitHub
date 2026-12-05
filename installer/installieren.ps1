@@ -435,7 +435,8 @@ try {
     Stop-Transcript | Out-Null
     $fertigText = "Alles ist eingerichtet.`n`nBeim ersten Start geben Sie Ihrem Assistenten einen Namen, " +
                   "wählen Logo, Farbe, Hintergrund, Sprachen und Stimme. Viel Spaß!"
-    if (Zeige-Fenster 'Installation abgeschlossen' $fertigText 'Assistent jetzt starten' 'Schließen') {
+    # Im grafischen Installer (-OhneFenster) startet nur der Knopf dort den Assistenten – hier nichts automatisch starten.
+    if (-not $OhneFenster -and (Zeige-Fenster 'Installation abgeschlossen' $fertigText 'Assistent jetzt starten' 'Schließen')) {
         $exe = Join-Path $Root 'KI-Assistent.exe'
         if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $Root }
     }
