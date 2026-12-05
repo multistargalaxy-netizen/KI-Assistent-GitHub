@@ -1,6 +1,7 @@
 import WerkzeugPanel from './Werkzeuge.jsx'
 import { WZ_SECTIONS } from './wzSections.js'
 import React, { useEffect, useRef, useState } from 'react'
+import { GRUPPEN, ZUGAENGE, gehZu, gruppeVon, oeffnen } from './zugangHilfe.js'
 
 export const STUDIO_SECTIONS = { modes: 'Modus', mission: 'Missionen', shortcuts: 'Kurzbefehle', presets: 'Persönlichkeiten', chats: 'Gespräche', files: 'Dateien', knowledge: 'Wissensarchiv', images: 'Bilder', schedule: 'Zeitplan', translate: 'Übersetzen', camera: 'Kamera', draw: 'Zeichnen', tools: 'Werkzeugliste', model: 'Lokale Modelle', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
 
@@ -457,16 +458,49 @@ function Tune({ studio, send }) {
   </div>
 }
 
-function Access({ studio, send }) {
-  const [values, setValues] = useState({})
-  return <div className="studio-form">
-    <p className="studio-empty">Zugangsdaten für Online-Dienste. Sie bleiben nur auf diesem PC (.runtime\studio\zugaenge.json). Leer speichern entfernt einen Zugang.</p>
-    {studio.secrets.map(item => <label key={item.key}>{item.label}{item.set && <small> · hinterlegt ({item.hint})</small>}
+function Zugang({ item, info, send }) {
+  const [value, setValue] = useState('')
+  const [hilfe, setHilfe] = useState(false)
+  const speichern = wert => { send('studio_secret', { key: item.key, value: wert }); setValue('') }
+  return <div className={'studio-row zugang' + (item.set ? ' eingerichtet' : '')}>
+    <div className="studio-row-main"><strong>{info?.name ?? item.label}</strong>
+      <span>{item.set ? '✓ Eingerichtet' + (item.hint && item.hint !== 'gesetzt' ? ` (${item.hint})` : '') : 'Optional – noch nicht eingerichtet'}</span></div>
+    <div className="studio-row-tools">
+      <button type="button" className="text-button" aria-expanded={hilfe} onClick={() => setHilfe(!hilfe)}>{hilfe ? 'Schließen' : item.set ? 'Ändern' : 'Einrichten'}</button>
+    </div>
+    {hilfe && <div className="wz-full studio-form">
+      {info?.wozu && <p>{info.wozu}</p>}
+      {info?.schritte && <ol className="zugang-schritte">{info.schritte.map(schritt => <li key={schritt}>{schritt}</li>)}</ol>}
+      {info?.link && <div className="studio-actions"><button type="button" className="secondary" onClick={() => oeffnen(info.link, info.name)}>Seite öffnen</button>
+        <span className="wz-meta">Anmelden und Schlüssel erstellen machst du dort selbst.</span></div>}
       <span className="studio-actions">
-        <input type={item.plain || item.key.endsWith('_URLS') ? 'text' : 'password'} autoComplete="off" value={values[item.key] ?? ''} placeholder={item.set ? 'Neuen Wert eingeben …' : 'Nicht hinterlegt'}
-          onChange={event => setValues({ ...values, [item.key]: event.target.value })} />
-        <button type="button" className="secondary" onClick={() => { send('studio_secret', { key: item.key, value: values[item.key] ?? '' }); setValues({ ...values, [item.key]: '' }) }}>Speichern</button>
-      </span></label>)}
+        <input type={item.plain || info?.klar ? 'text' : 'password'} autoComplete="off" value={value} aria-label={(info?.name ?? item.label) + ' eintragen'}
+          placeholder={item.set ? 'Neuen Wert einfügen …' : 'Hier einfügen …'} onChange={event => setValue(event.target.value)} />
+        <button type="button" className="secondary" disabled={!value.trim()} onClick={() => speichern(value)}>Speichern</button>
+        {item.set && <button type="button" className="text-button" onClick={() => confirm('Diesen Zugang entfernen?') && speichern('')}>Entfernen</button>}
+      </span>
+    </div>}
+  </div>
+}
+
+function Access({ studio, send }) {
+  const nach = {}
+  for (const item of studio.secrets) (nach[gruppeVon(item.key)] ??= []).push(item)
+  const gruppen = [...GRUPPEN, { id: 'weitere', name: 'Weitere', text: '' }].filter(gruppe => nach[gruppe.id]?.length)
+  return <div className="studio-form zugaenge">
+    <p className="studio-empty"><strong>Alles hier ist freiwillig.</strong> Solaris funktioniert ohne einen einzigen Zugang – lokal auf deinem PC.
+      Trag nur ein, was du wirklich nutzen willst. Zugänge bleiben nur auf diesem PC und kommen nie in Exporte oder auf GitHub.</p>
+    {gruppen.map(gruppe => {
+      const liste = nach[gruppe.id]
+      const fertig = liste.filter(item => item.set).length
+      return <section key={gruppe.id} className="zugang-gruppe" aria-labelledby={'zg-' + gruppe.id}>
+        <h3 id={'zg-' + gruppe.id}>{gruppe.name} <small>{fertig ? `${fertig} von ${liste.length} eingerichtet` : 'nicht eingerichtet'}</small></h3>
+        {gruppe.text && <p className="wz-meta">{gruppe.text}</p>}
+        {gruppe.seite
+          ? <div className="studio-actions"><button type="button" className="secondary" onClick={() => gehZu(gruppe.seite)}>Einrichten unter {gruppe.seiteName}</button></div>
+          : <div className="studio-list">{liste.map(item => <Zugang key={item.key} item={item} info={ZUGAENGE[item.key]} send={send} />)}</div>}
+      </section>
+    })}
   </div>
 }
 

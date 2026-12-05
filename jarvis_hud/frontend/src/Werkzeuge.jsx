@@ -3,6 +3,7 @@ import { uploadFile } from './StudioPanel.jsx'
 
 // Neue Bereiche nach dem Vorbild von PyGPT – alles läuft in Solaris selbst.
 import { WZ_SECTIONS } from './wzSections.js'
+import { DIENST_LINKS, oeffnen } from './zugangHilfe.js'
 export { WZ_SECTIONS }
 
 const goTo = section => dispatchEvent(new CustomEvent('solaris:navigate', { detail: { tab: 'studio', section } }))
@@ -371,10 +372,13 @@ function Apis({ wz, send }) {
       <button type="button" className="text-button" onClick={() => setDraft(null)}>Abbrechen</button></div>
   </div>
   return <div className="wz">
-    <p className="studio-empty">Eigene Web-Schnittstellen als Werkzeug: Solaris ruft sie im Gespräch selbst auf, z. B. „Wie ist das Wetter in Berlin?“</p>
-    <div className="studio-actions"><button type="button" className="secondary" onClick={() => setDraft(EMPTY_API)}>+ Neuer API-Befehl</button></div>
+    <p className="studio-empty"><strong>Optional, eher für Fortgeschrittene.</strong> Hier bringst du Solaris eine neue Internet-Abfrage bei. Danach nutzt er sie im Gespräch von selbst –
+      z. B. fragst du „Wie ist das Wetter in Berlin?“ und Solaris ruft dafür die Wetter-Adresse auf. Am einfachsten: das Beispiel einfügen, speichern und mit „Testen“ ausprobieren.</p>
+    <div className="studio-actions"><button type="button" className="secondary" onClick={() => setDraft(EMPTY_API)}>+ Neuer API-Befehl</button>
+      <button type="button" className="text-button" onClick={() => setDraft({ ...EMPTY_API, name: 'wetter', beschreibung: 'Aktuelles Wetter für einen Ort',
+        methode: 'GET', url: 'https://wttr.in/{ort}?format=3&lang=de' })}>Beispiel einfügen: Wetter</button></div>
     <div className="studio-list">
-      {(data.liste ?? []).length === 0 && <p className="studio-empty">Noch keine API-Befehle.</p>}
+      {(data.liste ?? []).length === 0 && <p className="studio-empty">Noch keine eigenen API-Befehle – Solaris funktioniert auch ohne.</p>}
       {(data.liste ?? []).map(api => <div key={api.id} className="studio-row wz-api">
         <div className="studio-row-main"><strong>{api.name}</strong><span>{api.methode} {api.url}{api.beschreibung ? ' · ' + api.beschreibung : ''}</span></div>
         <div className="studio-row-tools">
@@ -417,11 +421,12 @@ function Dienste({ wz, send }) {
   useEffect(() => { send('wz_dienste', {}) }, [])
   useEffect(() => { if (data.anmelden) openInSolaris(data.anmelden, 'Google-Anmeldung') }, [data.anmelden])
   return <div className="wz">
-    <p className="studio-empty">Verbindungen zu Online-Konten. Die Anmeldung machst du selbst; Schlüssel bleiben nur auf diesem PC. Danach nutzt Solaris die Dienste im Gespräch – Senden und Veröffentlichen nur mit deiner Freigabe.</p>
+    <p className="studio-empty"><strong>Alles hier ist freiwillig.</strong> Richte nur die Konten ein, die Solaris für dich nutzen soll – auf „Einrichten“ klicken, die Schritte befolgen,
+      Schlüssel einfügen und mit „Testen“ prüfen. Die Anmeldung machst du selbst; Schlüssel bleiben nur auf diesem PC. Senden und Veröffentlichen nur mit deiner Freigabe.</p>
     <div className="studio-list wz-services">
       {(data.liste ?? []).map(service => <div key={service.id} className="studio-row wz-service">
         <button type="button" className="studio-row-main" onClick={() => setOpen(open === service.id ? null : service.id)}>
-          <strong>{service.bereit ? '🟢' : '⚪'} {service.name}</strong><span>{service.text}</span></button>
+          <strong>{service.bereit ? '🟢' : '⚪'} {service.name}</strong><span>{service.text} · {service.bereit ? 'Verbunden' : 'Optional – nicht verbunden'}</span></button>
         <div className="studio-row-tools">
           {service.anmelden && <button type="button" className="text-button" disabled={!service.felder.every(field => field.gesetzt)} onClick={() => send('wz_google_anmelden', {})}>Bei Google anmelden</button>}
           {service.id !== 'sftp' && <button type="button" className="text-button" onClick={() => send('wz_dienst_testen', { id: service.id })}>Testen</button>}
@@ -429,10 +434,13 @@ function Dienste({ wz, send }) {
         </div>
         {data.test?.id === service.id && <pre className="wz-pre wz-full">{data.test.ergebnis}</pre>}
         {open === service.id && <div className="wz-full studio-form">
-          <p className="wz-meta">{service.hilfe}</p>
+          <p>So geht's:</p>
+          <ol className="zugang-schritte">{service.hilfe.split(/\s*→\s*/).map(schritt => <li key={schritt}>{schritt}</li>)}</ol>
+          {DIENST_LINKS[service.id] && <div className="studio-actions"><button type="button" className="secondary" onClick={() => oeffnen(DIENST_LINKS[service.id], service.name)}>Seite öffnen</button>
+            <span className="wz-meta">Anmelden und Schlüssel erstellen machst du dort selbst.</span></div>}
           {service.felder.map(field => <label key={field.key}>{field.label}{field.gesetzt && <small> · hinterlegt</small>}
             <span className="studio-actions"><input type={/REGION|USER|PAGE_ID/.test(field.key) ? 'text' : 'password'} autoComplete="off" value={values[field.key] ?? ''}
-              placeholder={field.gesetzt ? 'Neuen Wert eingeben …' : 'Nicht hinterlegt'} onChange={event => setValues({ ...values, [field.key]: event.target.value })} />
+              placeholder={field.gesetzt ? 'Neuen Wert einfügen …' : 'Hier einfügen …'} onChange={event => setValues({ ...values, [field.key]: event.target.value })} />
               <button type="button" className="secondary" disabled={!values[field.key]} onClick={() => { send('wz_dienst_zugang', { key: field.key, value: values[field.key] ?? '' }); setValues({ ...values, [field.key]: '' }) }}>Speichern</button>
               {field.gesetzt && <button type="button" className="text-button" onClick={() => confirm('Diesen Zugang entfernen?') && send('wz_dienst_zugang', { key: field.key, value: '' })}>Entfernen</button>}</span></label>)}
         </div>}
@@ -637,13 +645,13 @@ function SmartHome({ wz, send }) {
       <div className="studio-list wz-services">{(data.anbieter ?? []).map(a => <div key={a.id} className="studio-row wz-service">
         <button type="button" className="studio-row-main" onClick={() => setOffen(offen === a.id ? null : a.id)}>
           <strong>{a.bereit ? (a.fehler ? '🟠' : '🟢') : '⚪'} {a.name}</strong>
-          <span>{a.fehler ? 'Problem: ' + a.fehler : a.bereit ? 'Verbunden' : 'Nicht eingerichtet'}{a.ips?.length ? ` · ${a.ips.length} Gerät(e)` : ''}</span></button>
+          <span>{a.fehler ? 'Problem: ' + a.fehler : a.bereit ? 'Verbunden' : 'Optional – nur nötig, wenn du dieses System hast'}{a.ips?.length ? ` · ${a.ips.length} Gerät(e)` : ''}</span></button>
         <div className="studio-row-tools"><button type="button" className="text-button" onClick={() => setOffen(offen === a.id ? null : a.id)}>{offen === a.id ? 'Schließen' : 'Einrichten'}</button></div>
         {offen === a.id && <div className="wz-full studio-form">
           <p className="wz-meta">{HILFE[a.id]}</p>
           {a.felder.map(f => <label key={f.key}>{f.label}{f.gesetzt && <small> · hinterlegt</small>}
             <span className="studio-actions"><input type={/PASSWORD|TOKEN|KEY|SECRET/.test(f.key) ? 'password' : 'text'} autoComplete="off" value={werte[f.key] ?? ''}
-              placeholder={f.gesetzt ? 'Neuen Wert eingeben …' : 'Nicht hinterlegt'} onChange={e => setWerte({ ...werte, [f.key]: e.target.value })} />
+              placeholder={f.gesetzt ? 'Neuen Wert einfügen …' : 'Hier einfügen …'} onChange={e => setWerte({ ...werte, [f.key]: e.target.value })} />
               <button type="button" className="secondary" disabled={!werte[f.key]} onClick={() => { send('wz_smarthome_zugang', { key: f.key, value: werte[f.key] }); setWerte({ ...werte, [f.key]: '' }) }}>Speichern</button>
               {f.gesetzt && <button type="button" className="text-button" onClick={() => confirm('Diesen Eintrag entfernen?') && send('wz_smarthome_zugang', { key: f.key, value: '' })}>Entfernen</button>}</span></label>)}
           {a.id === 'hue' && <div className="studio-actions"><button type="button" onClick={() => send('wz_smarthome_koppeln', { anbieter: 'hue', ip: werte.hue_ip ?? '' })}>Koppeln</button>

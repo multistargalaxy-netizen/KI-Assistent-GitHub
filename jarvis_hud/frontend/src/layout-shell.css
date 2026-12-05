@@ -640,3 +640,10 @@
 .flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-favorite .deck-nav-icon { height: 22px; opacity: .8; }
 .flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-favorite[aria-current=page] { border-color: #e0a64066; background: #3a2a0e44; }
 .flight-deck .workspace-main.v1-grid .v1-submenu .v1-pin { margin-left: auto; color: #e0a640; font-size: .72rem; white-space: nowrap; }
+
+/* Zugänge: nach Themen, mit Schritten */
+.flight-deck .zugaenge .zugang-gruppe { display: grid; gap: .35rem; padding: .6rem 0 .3rem; border-top: 1px solid #1d5f86a8; }
+.flight-deck .zugaenge .zugang-gruppe h3 { margin: 0; color: #e0a640; font-size: .9rem; }
+.flight-deck .zugaenge .zugang-gruppe h3 small { margin-left: .4rem; color: #8fb8cc; font-weight: 400; font-size: .72rem; }
+.flight-deck .zugang.eingerichtet .studio-row-main span { color: #7ee2a8; }
+.flight-deck .zugang-schritte { margin: .1rem 0 .3rem; padding-left: 1.3rem; display: grid; gap: .15rem; }

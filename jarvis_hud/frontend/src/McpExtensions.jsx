@@ -15,8 +15,11 @@ export default function McpExtensions({ state, connected, send }) {
       <div className="mcp-body">
         {state?.error && <p className="memory-error" role="alert">{state.error}</p>}
         {state && <p className="hint">Tool-Freigaben {state.approvalEnabled ? 'aktiv' : 'deaktiviert'}</p>}
+        <p className="hint"><strong>Optional, für Fortgeschrittene.</strong> Erweiterungen (MCP-Server) sind Zusatzprogramme, die Solaris neue Fähigkeiten geben –
+          z. B. Zugriff auf eine Datenbank oder ein anderes Programm. Solaris braucht keine, um zu funktionieren.</p>
         {!state?.servers.length && <p className="hint">{connected
-          ? 'Server in mcp_servers.json eintragen und neu laden.' : 'Backend getrennt.'}</p>}
+          ? 'Noch keine Erweiterung eingerichtet. So kommt eine dazu: die Datei jarvis_hud\\mcp_servers.json öffnen (Werkzeuge › Editor), den Server-Eintrag aus der Anleitung der Erweiterung einfügen, speichern und hier „Alle neu laden“ klicken.'
+          : 'Keine Verbindung zum Solaris-Hintergrunddienst.'}</p>}
         {state?.servers.length > 0 && (
           <ul className="mcp-servers">
             {state.servers.map(server => (
