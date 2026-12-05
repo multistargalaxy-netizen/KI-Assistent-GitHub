@@ -714,3 +714,15 @@
 .module-node.module-resume { border-color: #e0a640b0 !important; color: #ffd38a !important; background: #3a2a0e88 !important; gap: .35rem; }
 .module-node.module-resume:hover { background: #5a3f12aa !important; color: #fff0cc !important; }
 .module-resume .module-resume-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Eigene Hinweise (statt Windows-Tooltips außerhalb des Fensters) */
+.solaris-tip {
+  position: fixed; left: -9999px; top: 0; z-index: 2147483000;
+  max-width: min(340px, calc(100vw - 12px)); padding: .38rem .6rem;
+  border: 1px solid #e0a640aa; border-radius: 6px;
+  background: #04131fee; color: #e8f6ff; box-shadow: 0 6px 22px #000a, 0 0 10px #e0a64033;
+  font: 500 .74rem/1.35 "Segoe UI", sans-serif; letter-spacing: .01em; white-space: pre-line;
+  pointer-events: none; opacity: 0; transform: translateY(-2px); transition: opacity .12s ease, transform .12s ease;
+}
+.solaris-tip.on { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .solaris-tip { transition: none; } }

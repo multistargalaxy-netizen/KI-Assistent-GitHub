@@ -568,6 +568,72 @@ function LocalClock() {
   </div>
 }
 
+// Erklärungen (title) als eigene Hinweise IN Solaris anzeigen – die Windows-Tooltips landen sonst außerhalb des Fensters
+function useInAppTooltips() {
+  useEffect(() => {
+    const tip = document.createElement('div')
+    tip.className = 'solaris-tip'
+    tip.id = 'solaris-tip'
+    tip.setAttribute('role', 'tooltip')
+    document.body.appendChild(tip)
+    let current = null, timer = null
+    const restore = () => {
+      if (!current) return
+      if (!current.hasAttribute('title') && current.dataset.solarisTitle) current.setAttribute('title', current.dataset.solarisTitle)
+      delete current.dataset.solarisTitle
+      if (current.getAttribute('aria-describedby') === 'solaris-tip') current.removeAttribute('aria-describedby')
+      current = null
+    }
+    const hide = () => { clearTimeout(timer); tip.classList.remove('on'); restore() }
+    const place = el => {
+      const host = el.closest('dialog[open]') || document.body
+      if (tip.parentNode !== host) host.appendChild(tip)
+      const rect = el.getBoundingClientRect()
+      const width = tip.offsetWidth, height = tip.offsetHeight
+      const left = Math.max(6, Math.min(rect.left + rect.width / 2 - width / 2, innerWidth - width - 6))
+      let top = rect.bottom + 8
+      if (top + height > innerHeight - 6) top = Math.max(6, rect.top - height - 8)
+      tip.style.left = left + 'px'
+      tip.style.top = top + 'px'
+    }
+    const over = event => {
+      const el = event.target?.closest?.('[title]')
+      if (!el || el === current) return
+      const text = el.getAttribute('title')
+      hide()
+      if (!text || el.tagName === 'IFRAME') return
+      current = el
+      el.dataset.solarisTitle = text
+      el.removeAttribute('title')
+      if (!el.hasAttribute('aria-describedby')) el.setAttribute('aria-describedby', 'solaris-tip')
+      timer = setTimeout(() => {
+        if (current !== el) return
+        tip.textContent = text
+        tip.style.left = '-9999px'
+        tip.classList.add('on')
+        place(el)
+      }, 380)
+    }
+    const out = event => { if (current && !current.contains(event.relatedTarget)) hide() }
+    addEventListener('mouseover', over, true)
+    addEventListener('mouseout', out, true)
+    addEventListener('mousedown', hide, true)
+    addEventListener('keydown', hide, true)
+    addEventListener('scroll', hide, true)
+    addEventListener('blur', hide)
+    return () => {
+      hide()
+      removeEventListener('mouseover', over, true)
+      removeEventListener('mouseout', out, true)
+      removeEventListener('mousedown', hide, true)
+      removeEventListener('keydown', hide, true)
+      removeEventListener('scroll', hide, true)
+      removeEventListener('blur', hide)
+      tip.remove()
+    }
+  }, [])
+}
+
 // Telemetrie-Ausschlag: immer Gelb → Orange → Rot nach Wert, unabhängig von der Designfarbe
 const heatColor = value => 'hsl(' + Math.round(54 - 54 * Math.max(0, Math.min(100, value || 0)) / 100) + ' 100% 52%)'
 function Meter({ label, percent, detail, samples = [], gold }) {
@@ -809,6 +875,7 @@ function App() {
   const [fullLog, setFullLog] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const railCompact = false  // schmale Leiste gibt es nicht mehr
+  useInAppTooltips()
   useEffect(() => {
     try { localStorage.removeItem('jarvis-rail-compact') } catch { /* Speicher nicht verfügbar */ }
   }, [])
