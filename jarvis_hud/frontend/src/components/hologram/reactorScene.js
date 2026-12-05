@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { audioMode, bandLevel, bandPalette, spectra } from '../../voiceSpectrum.js'
+import { REACTOR_ALARM_COLORS, REACTOR_DESIGNS, reactorColors, reactorDesignId } from './reactorDesigns.js'
+import { SPEECH_COLORS, audioMode, bandLevel, bandPalette, restingVoiceColors } from '../../voiceSpectrum.js'
 
 const TAU = Math.PI * 2
 const SKY = 0x58c9ff
@@ -7,7 +8,6 @@ const ICE = 0x9be9ff
 const ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }
 
 // Designfarbe des Assistenten: alle Blautöne des Auges werden auf die Farbe des Namens gedreht.
-const TINTED = []  // [Material, Grundfarbe]
 const BASE_HUE = 197 / 360
 const scratch = { h: 0, s: 0, l: 0 }
 
@@ -24,16 +24,10 @@ function tint(base, tone, target = new THREE.Color()) {
   return target.setHSL(((tone.h + scratch.h - BASE_HUE) % 1 + 1) % 1, Math.min(1, scratch.s * (.55 + tone.s * .5)), scratch.l)
 }
 
-function themePalette(tone) {
-  // Hell → Grundton → kräftig: ersetzt die blauen Klangfarben, wenn eine Designfarbe gewählt ist.
-  const make = (dl, ds, dh = 0) => '#' + new THREE.Color().setHSL(((tone.h + dh) % 1 + 1) % 1,
-    tone.neutral ? .06 : Math.min(1, Math.max(.35, tone.s + ds)), Math.min(.92, Math.max(.3, tone.l + dl))).getHexString()
-  return [make(-.12, .05, -.02), make(0, 0), make(.16, -.1, .02)]
-}
-
 export function disposeScene(root) {
   const resources = new Set()
   root.traverse(object => {
+    if (object.isInstancedMesh) resources.add(object)
     if (object.geometry) resources.add(object.geometry)
     for (const material of [object.material].flat().filter(Boolean)) {
       resources.add(material)
@@ -50,7 +44,7 @@ function polar(radius, angle, z = 0) {
 function line(points, color, opacity, segments = false) {
   const geometry = new THREE.BufferGeometry().setFromPoints(points)
   const material = new THREE.LineBasicMaterial({ color, opacity, ...ADD })
-  TINTED.push([material, new THREE.Color(color)])
+  material.userData.reactorColor = new THREE.Color(color)
   return segments ? new THREE.LineSegments(geometry, material) : new THREE.Line(geometry, material)
 }
 
@@ -100,34 +94,31 @@ function radialSpectrum() {
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, opacity: .9, ...ADD })
   const mesh = new THREE.InstancedMesh(geometry, material, count)
   mesh.frustumCulled = false
-  mesh.visible = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   const levels = new Float32Array(count)
   const matrix = new THREE.Object3D()
   const color = new THREE.Color()
-  const yellow = new THREE.Color('#ffe252')
-  const orange = new THREE.Color('#ff852b')
-  const red = new THREE.Color('#ff3927')
-  for (let index = 0; index < count; index++) mesh.setColorAt(index, yellow)
+  for (let index = 0; index < count; index++) mesh.setColorAt(index, color)
   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
+  let settled = false
+  let previousRing
   return {
     mesh,
-    update(time, dt, state, volume, mood, still) {
-      mesh.visible = state.phase === 'speaking' || mood > .025
-      if (!mesh.visible) {
-        levels.fill(0)
-        return
-      }
-      const ring = state.themeRing
+    update(time, dt, bands, active, volume, mood, still, ring, speaking) {
+      const hasMotion = active || mood > .025
+      if (!hasMotion && settled && previousRing === ring) return
+      let maximum = 0
+      const [low, mid, high] = ring
       for (let index = 0; index < count; index++) {
         const part = index / count
         const adjacent = ((index + 5) % count) / count
-        const band = .77 * bandLevel(state.bands, part, volume) + .23 * bandLevel(state.bands, adjacent, volume)
+        const band = .77 * bandLevel(bands, part, volume) + .23 * bandLevel(bands, adjacent, volume)
         const flourish = still ? .46 : .47 + .33 * Math.sin(part * TAU * 3 - time * 6.4)
-        const speech = state.phase === 'speaking' ? band * .85 + volume * .15 : 0
+        const speech = active ? band * .85 + volume * .15 : 0
         const peak = Math.min(1, speech * (1 + mood * .55) + mood * flourish * .73)
         levels[index] = THREE.MathUtils.damp(levels[index], peak, peak > levels[index] ? 24 : 9, dt)
         const level = levels[index]
+        maximum = Math.max(maximum, level)
         const angle = part * TAU + Math.PI / 2
         const length = .04 + (.57 + mood * .22) * level ** 1.65
         const radius = 2.26 + length * .5
@@ -136,29 +127,30 @@ function radialSpectrum() {
         matrix.scale.set(1, length, 1)
         matrix.updateMatrix()
         mesh.setMatrixAt(index, matrix.matrix)
-        // Sprech-Ring: ohne Designfarbe Gelb → Orange → Rot, mit Designfarbe hell → Grundton → kräftig.
-        const low = ring ? ring[2] : yellow, mid = ring ? ring[1] : orange, high = ring && mood < .08 ? ring[0] : red
-        color.copy(level < .52 ? low : mid).lerp(level < .52 ? mid : high, level < .52 ? level / .52 : (level - .52) / .48)
+        const hueLevel = speaking || !active
+          ? .4 * level + .6 * (.5 + .5 * Math.sin(part * TAU * 3))
+          : level
+        color.copy(hueLevel < .52 ? low : mid)
+          .lerp(hueLevel < .52 ? mid : high, hueLevel < .52 ? hueLevel / .52 : (hueLevel - .52) / .48)
         mesh.setColorAt(index, color)
       }
+      settled = !hasMotion && maximum < .003
+      previousRing = ring
+      material.opacity = hasMotion ? .9 : .35 + .5 * maximum
       mesh.instanceMatrix.needsUpdate = true
       mesh.instanceColor.needsUpdate = true
     },
   }
 }
 
-const RING_CACHE = new Map()
 function themeRingColors(palette) {
-  const key = palette.join()
-  if (!RING_CACHE.has(key)) RING_CACHE.set(key, palette.map(value => new THREE.Color(value)))
-  return RING_CACHE.get(key)
+  return palette.map(value => new THREE.Color(value))
 }
 
-export function createReactor() {
-  const root = new THREE.Group()
-  const optic = new THREE.Group()
-  root.add(optic)
+const alarmRing = themeRingColors(REACTOR_ALARM_COLORS)
+const speechRing = themeRingColors(SPEECH_COLORS)
 
+function classicFrame() {
   const rim = new THREE.Group()
   rim.add(arc(2.23, 0, TAU, SKY, .26), scale(2.21, 144, SKY, .55), scale(2.43, 96, 0x2d8dca, .42))
   for (let index = 0; index < 8; index++) rim.add(arc(2.09, index * TAU / 8 + .024, .67, ICE, .52))
@@ -170,22 +162,71 @@ export function createReactor() {
   segments.position.z = .11
   for (const start of [.12, 1.08, 2.98, 4.25]) segments.add(arc(.75, start, .83, ICE, .91))
   segments.add(scale(.88, 48, SKY, .50))
+  return { rim, tracks, segments }
+}
+
+function designFrame(design) {
+  const frame = {
+    rim: new THREE.Group(),
+    tracks: new THREE.Group(),
+    segments: new THREE.Group(),
+  }
+  frame.tracks.position.z = .045
+  frame.segments.position.z = .11
+  // Mehrere kurze Linien derselben Farbe teilen sich einen Buffer.
+  const strokes = new Map()
+  for (const { points, layer, tone, opacity } of design.paths) {
+    const key = layer + ':' + tone + ':' + opacity
+    if (!strokes.has(key)) strokes.set(key, { layer, tone, opacity, vertices: [] })
+    const { vertices } = strokes.get(key)
+    for (let index = 1; index < points.length; index++) {
+      const [x0, y0] = points[index - 1]
+      const [x1, y1] = points[index]
+      vertices.push(new THREE.Vector3(x0, y0, 0), new THREE.Vector3(x1, y1, 0))
+    }
+  }
+  for (const { layer, tone, opacity, vertices } of strokes.values()) {
+    const stroke = line(vertices, design.colors[tone], opacity, true)
+    stroke.material.userData.reactorTone = tone
+    frame[layer].add(stroke)
+  }
+  return frame
+}
+
+export function createReactor(designId) {
+  const id = reactorDesignId(designId)
+  const design = id === 'klassisch' ? null : REACTOR_DESIGNS[id]
+  const root = new THREE.Group()
+  const optic = new THREE.Group()
+  root.add(optic)
+  const { rim, tracks, segments } = design ? designFrame(design) : classicFrame()
   const innerRim = arc(.53, 0, TAU, SKY, .76)
   innerRim.position.z = .13
   const pupilRim = arc(.29, 0, TAU, ICE, .39)
   pupilRim.position.z = .17
 
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: 0x9af3ff, opacity: .91, ...ADD }))
-  const ownLines = TINTED.splice(0)  // nur die Linien dieses Auges einfärben
+  const ownLines = []
+  const frameLines = []
   let appliedTheme
-  let tone = null
-  let themed = null
-  const tinted = new THREE.Color()
-  const applyTheme = theme => {
+  let appliedOverride
+  let themed = reactorColors(id, null)
+  let ringColors = themeRingColors(restingVoiceColors(themed))
+  let previousFrameTint
+  const applyTheme = (theme, override) => {
     appliedTheme = theme
-    tone = theme ? themeTone(theme) : null
-    themed = tone ? themePalette(tone) : null
-    for (const [material, base] of ownLines) tint(base, tone, material.color)
+    appliedOverride = override
+    const baseColor = override || theme
+    const tone = !design && baseColor ? themeTone(baseColor) : null
+    themed = reactorColors(id, theme, override)
+    ringColors = themeRingColors(restingVoiceColors(themed))
+    previousFrameTint = undefined
+    for (const [material, base, rest] of ownLines) {
+      const role = material.userData.reactorTone
+      if (role !== undefined) rest.set(themed[role])
+      else tint(base, tone, rest)
+      material.color.copy(rest)
+    }
   }
   halo.position.z = .19
   halo.scale.setScalar(1.16)
@@ -205,7 +246,18 @@ export function createReactor() {
   ], SKY, .61, true)
   coreCrosshair.position.z = .18
   const spectrum = radialSpectrum()
-  optic.add(rim, tracks, axes(), segments, innerRim, pupilRim, coreCrosshair, halo, spectrum.mesh, ...bars)
+  optic.add(rim, tracks, segments, innerRim, pupilRim, coreCrosshair, halo, spectrum.mesh, ...bars)
+  if (!design) optic.add(axes())
+  optic.traverse(({ material }) => {
+    const base = material?.userData.reactorColor
+    if (base) ownLines.push([material, base, material.color.clone()])
+  })
+  for (const group of [rim, tracks, segments]) {
+    const materials = new Set(group.children.map(child => child.material))
+    for (const line of ownLines) {
+      if (materials.has(line[0])) frameLines.push(line)
+    }
+  }
   const target = new THREE.Mesh(new THREE.CircleGeometry(1.05, 32),
     new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }))
   target.position.z = .25
@@ -220,9 +272,12 @@ export function createReactor() {
     tick(time, dt, state, _pixelRatio, still) {
       const mode = audioMode(state.phase)
       const active = mode !== 'idle'
-      if (state.themeColor !== appliedTheme) applyTheme(state.themeColor ?? null)
-      const palette = state.alarm ? spectra.alarm : themed ?? spectra[mode]
-      state.themeRing = !state.alarm && themed ? themeRingColors(themed) : null
+      const speaking = mode === 'output'
+      if (state.themeColor !== appliedTheme || state.themeOverride !== appliedOverride) {
+        applyTheme(state.themeColor, state.themeOverride)
+      }
+      const showAlarmColor = state.alarm && !state.keepReactorColors
+      const palette = speaking ? speechRing : showAlarmColor ? alarmRing : ringColors
       mood = THREE.MathUtils.damp(mood, (state.irritation ?? 0) / 3, 5, dt)
       const warning = state.alarmKind === 'critical' ? 1 : state.alarm ? .58 : 0
       alarmGlow = THREE.MathUtils.damp(alarmGlow, warning, 9, dt)
@@ -233,21 +288,26 @@ export function createReactor() {
       const demand = Math.min(1, volume * 1.15 + (state.wake ? .38 : state.scan ? .35 : 0) + learning * .85)
       energy = THREE.MathUtils.damp(energy, demand, demand > energy ? 18 : 6, dt)
       const spin = still ? 0 : time
-      tracks.rotation.z = -spin * (state.scan ? .16 : .037)
+      tracks.rotation.z = -spin * (id === 'radar' ? .4 : state.scan ? .16 : design ? .1 : .037)
       rim.rotation.z = spin * .018
       segments.rotation.z = spin * .095
       segments.scale.setScalar(1 + .21 * energy)
-      const modeTint = !state.alarm && state.modeColor ? state.modeColor : null
-      innerRim.material.color.set(state.alarm ? '#ff463c' : modeTint || palette[1])
-      if (state.alarm) pupilRim.material.color.set('#ff3d31')
-      else tint(ICE, tone, pupilRim.material.color)
-      if (state.alarm) coreCrosshair.material.color.set('#ff624e')
-      else tint(SKY, tone, coreCrosshair.material.color)
-      halo.material.color.set(state.alarm ? '#ff3b32' : modeTint || (mood > .08 ? '#ffae62' : palette[2]))
+      const frameTint = speaking ? .42 + .46 * energy : .28
+      if (frameTint !== previousFrameTint) {
+        frameLines.forEach(([material, , rest], index) => {
+          material.color.copy(rest).lerp(speechRing[material.userData.reactorTone ?? index % 3], frameTint)
+        })
+        previousFrameTint = frameTint
+      }
+      innerRim.material.color.set(palette[1])
+      pupilRim.material.color.set(palette[2])
+      coreCrosshair.material.color.set(palette[1])
+      halo.material.color.set(palette[2])
       halo.material.opacity = alarmGlow > .05 ? Math.min(1, .72 + alarmGlow * .3 + glowPulse)
         : active ? .48 + .36 * energy : .79 + .1 * energy + learning * .2
       halo.scale.setScalar(1.08 + energy * .38 + alarmGlow * .65 + glowPulse + mood * .32)
-      spectrum.update(time, dt, state, volume, mood, still)
+      spectrum.update(time, dt, state.bands, active, volume, mood, still,
+        palette, speaking)
       tilt = THREE.MathUtils.damp(tilt, still ? 0 : state.pointer?.current?.x ?? 0, 7, dt)
       optic.rotation.y = tilt * .075
       bars.forEach((bar, index) => {

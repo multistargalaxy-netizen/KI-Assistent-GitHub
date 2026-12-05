@@ -301,13 +301,13 @@ body::before {
   background: radial-gradient(ellipse at 42% 42%, #12647b86, transparent 52%),
     radial-gradient(ellipse at 70% 58%, #934c2855, transparent 47%), #051323;
 }
-.wizard-eye .hologram-canvas canvas { filter: drop-shadow(0 0 11px #5bbaff8f); }
+.wizard-eye .hologram-canvas canvas { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--voice-accent) 48%, transparent)); }
 .shell[data-alarm] { --line: #a45a3d; --hud-corner: #ffaf7c; }
 .shell[data-alarm] .dashboard .hologram-stage, .shell[data-alarm] .shutdown-eye {
   background: radial-gradient(ellipse at center, #71261884, #260d1b 57%, #080914 94%);
 }
 .shell[data-alarm] .hologram-info h2 { color: #fff3e8; text-shadow: 0 0 15px #f8765d; }
-.shell[data-alarm] .dashboard .hologram-canvas canvas { filter: drop-shadow(0 0 9px #ff563498); }
+.shell[data-alarm] .dashboard .hologram-canvas canvas { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--voice-accent) 44%, transparent)); }
 
 @media (max-width: 1190px) and (min-width: 901px) {
   .workspace-main { grid-template-columns: 134px minmax(0, 1fr); }

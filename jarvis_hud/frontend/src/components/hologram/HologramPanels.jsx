@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import HologramCanvas from './HologramCanvas.jsx'
+import { reactorDesignId } from './reactorDesigns.js'
+import { restingVoiceColors } from '../../voiceSpectrum.js'
 import ModuleConduits, { NODES } from './ModuleConduits.jsx'
 import './hologram.css'
 
@@ -18,15 +20,16 @@ function Signal({ bands, phase }) {
   </div>
 }
 
-export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy, alarm, sound, showViewer, modulePulse, activeModules, openModule }) {
+export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy, alarm, sound, showViewer, modulePulse, activeModules, openModule, reactorDesign, onChooseDesign, paused, expanded, onToggleSize, displayTarget, onDisplayReady }) {
   const [reset, setReset] = useState(0)
   const [picked, setPicked] = useState(null)
-  return <section className="hologram-panel" aria-label="Arc Reactor">
-    <div className="hologram-stage">
+  return <section className="hologram-panel" aria-label="Hologramm-Kern">
+    <div className="hologram-stage" id="cockpit-reactor-stage">
       <div className="projection-deck" aria-hidden="true"><i /><i /><i /></div>
       <div className="flight-crosshair" aria-hidden="true"><i /><i /><i /><i /></div>
       <Reticle />
-      <HologramCanvas rotation={rotation} signals={signals} reset={reset} sound={sound} onPick={setPicked} />
+      <HologramCanvas rotation={rotation} signals={signals} reset={reset} sound={sound} onPick={setPicked}
+        reactorDesign={reactorDesign} paused={paused} displayTarget={displayTarget} onDisplayReady={onDisplayReady} />
       <ModuleConduits stamps={modulePulse} active={activeModules} />
       <div className="hologram-info">
         <h2>Ocular Core</h2>
@@ -37,8 +40,13 @@ export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy,
       </div>
       <div className="hologram-controls">
         <button type="button" className="secondary" onClick={showViewer}>3D-Viewer öffnen <span aria-hidden="true">↗</span></button>
+        <button type="button" className="text-button" onClick={onChooseDesign}>Hologramm-Design …</button>
         <button type="button" className="text-button" onClick={() => setReset(value => value + 1)}>Ansicht zurücksetzen</button>
       </div>
+      {onToggleSize && <button type="button" className="secondary reactor-size-toggle" onClick={onToggleSize}
+        aria-controls="cockpit-reactor-stage" aria-expanded={expanded}>
+        {expanded ? 'Kern verkleinern' : 'Kern vergrößern'}
+      </button>}
     </div>
     <div className="module-dock" aria-label="Verbundene Module">
       {NODES.map(([key, title]) => <button key={key} type="button" className="module-node" data-active={activeModules.has(key)}
@@ -178,16 +186,30 @@ export function BlueprintPanel({ file, setFile, rotation, signals, sound, comman
   </section>
 }
 
-export function BootSequence({ connected }) {
-  const [visible, setVisible] = useState(true)
+export function BootSequence({ connected, ready, name, reactorDesign, palette, displayRef, painted }) {
+  const [visible, setVisible] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [renderTimedOut, setRenderTimedOut] = useState(false)
+  const finishing = painted || renderTimedOut
   useEffect(() => {
+    if (!ready || !visible || finishing) return
+    const timeout = setTimeout(() => setRenderTimedOut(true), 4000)
+    return () => clearTimeout(timeout)
+  }, [ready, visible, finishing])
+  useEffect(() => {
+    if (!visible || !finishing) return
     const timeout = setTimeout(() => setVisible(false), 2000)
     return () => clearTimeout(timeout)
-  }, [])
-  if (!visible) return null
-  return <div className="hologram-boot" aria-hidden="true">
-    <div className="boot-iris"><i /><i /><i /></div>
-    <div className="boot-display"><span>J.A.R.V.I.S.</span><strong>SYSTEMCHECK</strong>
+  }, [visible, finishing])
+  if (!ready || !visible) return null
+  const design = reactorDesignId(reactorDesign)
+  const colors = restingVoiceColors(palette)
+  const [gold, orange, red] = colors
+  return <div className="hologram-boot" data-reactor-design={design} data-finishing={finishing || undefined} aria-hidden="true"
+    style={{ '--boot-tint': palette[1], '--boot-gold': gold, '--boot-orange': orange, '--boot-red': red }}>
+    <div className="boot-display">
+      <div className="boot-iris" ref={displayRef} />
+      <span>{name}</span>
+      <strong>SYSTEMCHECK</strong>
       <div className="boot-progress"><i /></div>
       <span>{connected ? 'BACKEND VERBUNDEN' : 'BACKEND WIRD GEPRÜFT'} · WEBCAM AUS</span>
     </div>

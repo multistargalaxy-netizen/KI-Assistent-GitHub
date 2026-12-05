@@ -111,6 +111,8 @@ APPROVAL = {"serial_port:send", "ssh_command", "python_code", "github:create_iss
 
 
 def needs_approval(name, args):
+    if name in _WZ:
+        return _wz_freigabe(name, args)
     operation = getattr(args, "operation", None)
     return name in APPROVAL or f"{name}:{operation}" in APPROVAL
 
@@ -278,8 +280,13 @@ def _client():
 async def run_plugin(session, name, args):
     http = _client()
     try:
+        if name in _WZ:
+            return await _wz_ausfuehren(session, name, args, http)
         if name == "python_code":
-            return await asyncio.to_thread(_run_python, args.code)
+            # Python läuft – wenn eingeschaltet – im Sandkasten (Werkzeuge › Terminal)
+            from werkzeuge.terminal import python_als_werkzeug
+
+            return await asyncio.to_thread(python_als_werkzeug, args.code)
         if name == "wikipedia":
             return await _wikipedia(http, args)
         if name == "youtube_transcript":
@@ -373,3 +380,13 @@ async def run_plugin(session, name, args):
         return f"Fehler: {error}"
     except Exception as error:
         return f"Das Werkzeug ist fehlgeschlagen: {type(error).__name__}: {str(error)[:300]}"
+
+
+# Neue Werkzeuge (Agenten, eigene APIs, Online-Dienste, SFTP, Kalender) – siehe backend/werkzeuge
+from werkzeuge.modell_werkzeuge import NAMEN as _WZ_NAMEN, WERKZEUGE as _WZ, ausfuehren as _wz_ausfuehren  # noqa: E402
+from werkzeuge.modell_werkzeuge import braucht_freigabe as _wz_freigabe  # noqa: E402
+
+PLUGINS.update(_WZ)
+from .core import TOOL_LABELS as _LABELS  # noqa: E402
+
+_LABELS.update(_WZ_NAMEN)

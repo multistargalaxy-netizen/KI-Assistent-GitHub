@@ -15,7 +15,7 @@ export function Readout({ settings, send }) {
   </label>
 }
 
-export default function VoiceOnboarding({ audioRoute, settings, calibration, sample, voice, voiceError, send, rotation, signals, sound, identity = null }) {
+export default function VoiceOnboarding({ audioRoute, settings, calibration, sample, voice, voiceError, send, rotation, signals, sound, identity = null, reactorDesign }) {
   const [step, setStep] = useState(0)
   const owner = settings.people?.find(person => person.id === 'owner')
   const [name, setName] = useState(owner?.name ?? '')
@@ -32,7 +32,7 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
   const recording = useRef(null)
   const trackLevels = useRef({})
   const playing = useRef(null)
-  const wizardSignals = useRef({})
+  const wizardSignals = useRef(signals.current)
   recording.current = settings.calibrating ? calibration : sample?.phase === 'recording' ? sample : null
 
   function stopClip() {
@@ -148,7 +148,7 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
     <header className="panel-caption setup-caption"><span>Sprache einrichten</span><span className="bracket">Schritt {step + 1} / 4</span></header>
     <div className="setup-content">
     <div className="wizard-eye">
-      <HologramCanvas rotation={rotation} signals={wizardSignals} sound={sound} />
+      <HologramCanvas rotation={rotation} signals={wizardSignals} sound={sound} reactorDesign={reactorDesign} />
       <VoiceScope signals={wizardSignals} phase={settings.calibrating ? 'Mikrofon' : 'Sprachassistent'} />
     </div>
     <div className="forge-form">
@@ -203,14 +203,17 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
   </dialog>
 }
 
-export function ShutdownConfirm({ status, send, rotation, signals, sound }) {
+export function ShutdownConfirm({ status, send, avatar, rotation, signals, sound, reactorDesign }) {
   const dialog = useRef(null)
   useEffect(() => { dialog.current?.showModal() }, [])
   const closing = status.phase === 'closing'
   const cancel = () => send('shutdown_decision', { approved: false })
   return <dialog ref={dialog} className="panel voice-wizard shutdown-dialog" aria-labelledby="shutdown-title" onCancel={event => { event.preventDefault(); if (!closing) cancel() }}>
     <header className="panel-caption"><span>Systemsteuerung</span></header>
-    <div className="wizard-eye shutdown-eye"><HologramCanvas rotation={rotation} signals={signals} sound={sound} /></div>
+    <div className="shutdown-eye shutdown-reactor">
+      <HologramCanvas rotation={rotation} signals={signals} sound={sound} reactorDesign={reactorDesign} />
+      {avatar}
+    </div>
     <div className="forge-form">
       <h2 id="shutdown-title">{closing ? 'JARVIS fährt herunter' : 'Möchten Sie mich wirklich abschalten?'}</h2>
       {status.phase === 'listening' && <p role="status">Mikrofon für zehn Sekunden offen. Sage „Ja“ oder „Nein“.</p>}

@@ -447,6 +447,21 @@ class WindowControls:
         self._show()
         self._window.evaluate_js("window.dispatchEvent(new Event('jarvis:settings'))")
 
+    def open_browser(self, url, title="Browser"):
+        """Eingebauter Browser: ein weiteres Solaris-Fenster (WebView2) – kein externes Programm."""
+        url = str(url or "").strip()
+        if not url.startswith(("http://", "https://")):
+            return {"ok": False, "error": "Nur http- und https-Adressen."}
+        try:
+            import webview
+
+            webview.create_window(f"{assistant_name()} – {str(title)[:60]}", url, width=1280, height=880,
+                                  min_size=(500, 400), background_color="#05070a", text_select=True)
+            return {"ok": True}
+        except Exception as error:
+            LOG.exception("Browserfenster konnte nicht geöffnet werden")
+            return {"ok": False, "error": str(error)[:300]}
+
     def window_action(self, action):
         if action == "settings":
             self.open_settings()

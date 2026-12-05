@@ -1,8 +1,18 @@
-export const spectra = {
-  idle: ['#268aca', '#47cfff', '#88eaff'],
-  input: ['#238eff', '#26e4f2', '#66ffd4'],
-  output: ['#5b88ff', '#d080ff', '#ffbc73'],
-  alarm: ['#ff5647', '#ff9754', '#ffe4a0'],
+export const SPEECH_COLORS = ['#ffe252', '#ff852b', '#ff3927']
+
+export const REST_COLOR_WARMTH = [.32, .4, .67]
+
+export function restingVoiceColors(palette) {
+  return palette.map((base, index) => {
+    const target = SPEECH_COLORS[index]
+    const warmth = REST_COLOR_WARMTH[index]
+    const rgb = [1, 3, 5].map(offset => {
+      const start = Number.parseInt(base.slice(offset, offset + 2), 16)
+      const end = Number.parseInt(target.slice(offset, offset + 2), 16)
+      return Math.round(start + (end - start) * warmth).toString(16).padStart(2, '0')
+    })
+    return '#' + rgb.join('')
+  })
 }
 
 export function audioMode(phase) {

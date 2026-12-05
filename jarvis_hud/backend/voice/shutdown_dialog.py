@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import re
 import subprocess
@@ -16,12 +17,34 @@ YES = {"ja", "ja abschalten", "ja bitte", "yes", "yes shut down"}
 NO = {"nein", "nein danke", "abbrechen", "no", "cancel"}
 
 
-async def say(text, router):
+async def say(text, router, session=None, voice=None):
+    if session is not None and hasattr(session, "personalize"):
+        with suppress(Exception):
+            text = session.personalize(text)  # eigene Anrede statt „Sir“
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-B", "-m", "voice.shutdown_audio", text, router.mode, "tv" if router.display_tv else "pc",
-        cwd=Path(__file__).resolve().parents[1], stdout=subprocess.DEVNULL,
+        cwd=Path(__file__).resolve().parents[1], stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    vorher = getattr(voice, "phase", None)
+    sprechend = voice is not None and session is not None and voice.owner is session
+    if sprechend:
+        with suppress(Exception):
+            await voice.set_phase("speaking")  # das Auge zeigt „spricht“
+
+    async def pegel_weitergeben():
+        # Lautstärke aus dem Sprachprozess an die Oberfläche: das Auge bewegt sich mit der Stimme
+        while True:
+            zeile = await process.stdout.readline()
+            if not zeile:
+                break
+            if session is None:
+                continue
+            with suppress(ValueError, KeyError, TypeError):
+                daten = json.loads(zeile)
+                await session.send("voice_level", level=float(daten["l"]), bands=daten.get("b") or [])
+
+    leser = asyncio.create_task(pegel_weitergeben())
     try:
         if await process.wait():
             LOGGER.warning("Die isolierte Abschalt-Sprachausgabe wurde nicht abgeschlossen.")
@@ -30,6 +53,14 @@ async def say(text, router):
             with suppress(ProcessLookupError):
                 process.terminate()
             await process.wait()
+        leser.cancel()
+        await asyncio.gather(leser, return_exceptions=True)
+        if session is not None:
+            with suppress(Exception):
+                await session.send("voice_level", level=0, bands=[])
+        if sprechend and vorher is not None:
+            with suppress(Exception):
+                await voice.set_phase(vorher)
 
 
 async def listen(voice):
@@ -69,7 +100,7 @@ async def run_dialog(session, decision, resume):
         if owns_audio:
             voice.owner = session
             voice.closing = False
-            prompt = asyncio.create_task(say(QUESTION, voice.router))
+            prompt = asyncio.create_task(say(QUESTION, voice.router, session, voice))
             await asyncio.wait({prompt, decision}, timeout=8, return_when=asyncio.FIRST_COMPLETED)
             if not prompt.done():
                 voice.stop_audio.set()
@@ -103,7 +134,7 @@ async def run_dialog(session, decision, resume):
         if approved:
             await session.send("shutdown_state", phase="closing", seconds=0)
             if owns_audio:
-                farewell = asyncio.create_task(say(GOODBYE, voice.router))
+                farewell = asyncio.create_task(say(GOODBYE, voice.router, session, voice))
                 done, _ = await asyncio.wait({farewell}, timeout=7)
                 if farewell not in done:
                     voice.stop_audio.set()

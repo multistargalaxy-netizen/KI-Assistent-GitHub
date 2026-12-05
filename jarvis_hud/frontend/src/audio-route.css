@@ -38,6 +38,6 @@
 .app-eye[data-learning] .eye-outline { animation: eye-learn 1.2s ease-in-out infinite; }
 .app-eye[data-learning] .eye-iris { animation: eye-learn-iris 1.2s ease-in-out infinite; }
 .app-eye[data-learning] .eye-phase { color: var(--gold, #e5a93c); }
-@keyframes eye-learn { 0%, 100% { box-shadow: 0 0 6px #50e8ed55; border-color: #83d8df; } 50% { box-shadow: 0 0 26px #ffd27acc, 0 0 44px #50e8ed99; border-color: #ffd27a; } }
+@keyframes eye-learn { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
 @keyframes eye-learn-iris { 0%, 100% { transform: scale(1); opacity: .75; } 45% { transform: scale(1.32); opacity: 1; } 55% { transform: scale(.55); opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .app-eye[data-learning] .eye-outline, .app-eye[data-learning] .eye-iris { animation-duration: 3s; } }

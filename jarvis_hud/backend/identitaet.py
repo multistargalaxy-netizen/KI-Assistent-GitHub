@@ -22,8 +22,15 @@ SUGGESTIONS = [
     {"name": "Solaris", "logo": "solaris", "hintergrund": "korona", "text": "Nach dem Science-Fiction-Klassiker – ruhig und etwas geheimnisvoll."},
     {"name": "Lyra", "logo": "lyra", "hintergrund": "sterne", "text": "Ein Sternbild am Sommerhimmel – weich und elegant."},
 ]
-_LOCK = threading.Lock()
-_CACHE = {"mtime": None, "name": None, "logo": "auge", "farbe": None, "hintergrund": "stadt"}
+AVATAR_DEFAULTS = {"avatar": "auge", "avatar_groesse": "gross_mitte", "avatar_bewegung": "lebhaft", "akzentfarbe": None}
+AVATAR_CHOICES = {
+    "avatar": {"auge", "reaktor", "welle", "sonne", "robot", "partikel", "kristall", "pixel", "eigenes_bild"},
+    "avatar_groesse": {"gross_mitte", "klein_ecke", "aus"},
+    "avatar_bewegung": {"lebhaft", "ruhig", "still"},
+}
+APPEARANCE_FIELDS = AVATAR_DEFAULTS.keys()
+_LOCK = threading.RLock()
+_CACHE = {"mtime": None, "name": None, "logo": "auge", "farbe": None, "hintergrund": "stadt", **AVATAR_DEFAULTS}
 BACKGROUNDS = {"stadt", "schmiede", "duene", "himmel", "korona", "sterne"}
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 LOGOS = {"auge", "talos", "kairo", "zephyr", "solaris", "lyra"}
@@ -45,22 +52,27 @@ def _is_jarvis(value):
 
 def chosen_name():
     """Der gewählte Name oder None, solange noch keiner gewählt ist."""
-    try:
-        mtime = FILE.stat().st_mtime
-    except OSError:
-        return None
-    if mtime != _CACHE["mtime"]:
+    with _LOCK:
         try:
-            data = json.loads(FILE.read_text(encoding="utf-8"))
-            value = data.get("name") or ""
-            _CACHE["name"] = value if VALID.fullmatch(value) and not _is_jarvis(value) else None
-            _CACHE["logo"] = data.get("logo") if valid_logo(data.get("logo")) else "auge"
-            _CACHE["farbe"] = data.get("farbe") if isinstance(data.get("farbe"), str) and COLOR.fullmatch(data["farbe"]) else None
-            _CACHE["hintergrund"] = data.get("hintergrund") if data.get("hintergrund") in BACKGROUNDS else "stadt"
-        except (OSError, ValueError, AttributeError):
-            _CACHE["name"] = None
-        _CACHE["mtime"] = mtime
-    return _CACHE["name"]
+            mtime = FILE.stat().st_mtime_ns
+        except OSError:
+            _CACHE.update(mtime=None, name=None)
+            return None
+        if mtime != _CACHE["mtime"]:
+            try:
+                data = json.loads(FILE.read_text(encoding="utf-8"))
+                value = data.get("name") or ""
+                _CACHE["name"] = value if VALID.fullmatch(value) and not _is_jarvis(value) else None
+                _CACHE["logo"] = data.get("logo") if valid_logo(data.get("logo")) else "auge"
+                _CACHE["farbe"] = data.get("farbe") if isinstance(data.get("farbe"), str) and COLOR.fullmatch(data["farbe"]) else None
+                _CACHE["hintergrund"] = data.get("hintergrund") if data.get("hintergrund") in BACKGROUNDS else "stadt"
+                for key, default in AVATAR_DEFAULTS.items():
+                    option = data.get(key)
+                    _CACHE[key] = option if _valid_avatar(key, option) else default
+            except (OSError, ValueError, AttributeError, TypeError):
+                _CACHE["name"] = None
+            _CACHE["mtime"] = mtime
+        return _CACHE["name"]
 
 
 def name():
@@ -91,7 +103,37 @@ def hintergrund():
     return _CACHE["hintergrund"] if _CACHE["name"] else "stadt"
 
 
-def set_name(value, logo_id=None, color=None, background=None):
+def _valid_avatar(key, value):
+    if key == "akzentfarbe":
+        return value is None or (isinstance(value, str) and bool(COLOR.fullmatch(value)))
+    return isinstance(value, str) and value in AVATAR_CHOICES[key]
+
+
+def _avatar_values(updates):
+    current = {key: _CACHE[key] for key in AVATAR_DEFAULTS} if chosen_name() else AVATAR_DEFAULTS.copy()
+    for key, value in (updates or {}).items():
+        if key not in APPEARANCE_FIELDS or not _valid_avatar(key, value):
+            raise ValueError("Bitte ein gültiges Aussehen auswählen.")
+        current[key] = value
+    return current
+
+
+def _write(data):
+    FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    temp.replace(FILE)
+    _CACHE["mtime"] = None
+
+
+def set_avatar(updates):
+    with _LOCK:
+        if not chosen_name():
+            raise ValueError("Bitte zuerst einen Namen wählen.")
+        _write({"name": name(), "logo": logo(), "farbe": farbe(), "hintergrund": hintergrund(), **_avatar_values(updates)})
+
+
+def set_name(value, logo_id=None, color=None, background=None, avatar_updates=None):
     value = " ".join(str(value or "").split()).strip(" .-")
     if not value or _is_jarvis(value):
         raise ValueError("Bitte einen eigenen Namen wählen.")
@@ -100,16 +142,12 @@ def set_name(value, logo_id=None, color=None, background=None):
     if value.casefold() in BLOCKED:
         raise ValueError("Dieser Name würde ständig aus Versehen auslösen. Bitte einen anderen wählen.")
     with _LOCK:
-        FILE.parent.mkdir(parents=True, exist_ok=True)
-        temp = FILE.with_suffix(".tmp")
         if not valid_logo(logo_id):
             logo_id = next((item["logo"] for item in SUGGESTIONS if item["name"].casefold() == value.casefold()), "auge")
         color = color if isinstance(color, str) and COLOR.fullmatch(color) else None
         if background not in BACKGROUNDS:
             background = next((item["hintergrund"] for item in SUGGESTIONS if item["name"].casefold() == value.casefold()), "stadt")
-        temp.write_text(json.dumps({"name": value, "logo": logo_id, "farbe": color, "hintergrund": background}, ensure_ascii=False),
-                        encoding="utf-8")
-        temp.replace(FILE)
+        _write({"name": value, "logo": logo_id, "farbe": color, "hintergrund": background, **_avatar_values(avatar_updates)})
     return value
 
 
@@ -139,4 +177,6 @@ def check(value):
 
 
 def state():
-    return {"name": name(), "chosen": chosen(), "logo": logo(), "farbe": farbe(), "hintergrund": hintergrund(), "suggestions": SUGGESTIONS}
+    with _LOCK:
+        return {"name": name(), "chosen": chosen(), "logo": logo(), "farbe": farbe(), "hintergrund": hintergrund(),
+                **_avatar_values(None), "suggestions": SUGGESTIONS}

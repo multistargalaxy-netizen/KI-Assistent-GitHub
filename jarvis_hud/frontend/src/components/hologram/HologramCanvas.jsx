@@ -1,14 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createReactor, disposeScene } from './reactorScene.js'
 
-export default function HologramCanvas({ file, viewer = false, rotation, signals, reset, sound, onModel, onPick, control, onViewer }) {
+export default function HologramCanvas({ file, viewer = false, rotation, signals, reset, sound, onModel, onPick, control, onViewer, reactorDesign = 'klassisch', paused = false, displayTarget, onDisplayReady }) {
   const container = useRef(null)
   const engine = useRef(null)
   const callbacks = useRef(null)
-  callbacks.current = { sound, onPick, onViewer }
+  callbacks.current = { sound, onPick, onViewer, onDisplayReady }
   const [unavailable, setUnavailable] = useState(false)
+  const presentation = useRef({ reactorDesign, paused, displayTarget })
+  presentation.current = { reactorDesign, paused, displayTarget }
+  const themeColor = signals.current?.themeColor
+  const themeOverride = signals.current?.themeOverride
 
   useEffect(() => {
     const host = container.current
@@ -19,7 +23,6 @@ export default function HologramCanvas({ file, viewer = false, rotation, signals
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65))
     renderer.setClearColor(0x000000, 0)
     renderer.localClippingEnabled = viewer
-    host.appendChild(canvas)
     const labelLayer = viewer ? document.createElement('div') : null
     if (labelLayer) {
       labelLayer.className = 'blueprint-labels'
@@ -40,7 +43,8 @@ export default function HologramCanvas({ file, viewer = false, rotation, signals
     controls.zoomSpeed = .83
     controls.update()
     controls.saveState()
-    const reactor = viewer ? null : createReactor()
+    let currentDesign = presentation.current.reactorDesign
+    let reactor = viewer ? null : createReactor(currentDesign)
     if (reactor) scene.add(reactor.root)
     if (viewer) {
       const grid = new THREE.GridHelper(12, 24, 0x2592a8, 0x163844)
@@ -247,21 +251,42 @@ export default function HologramCanvas({ file, viewer = false, rotation, signals
     canvas.addEventListener('pointermove', movePointer)
     canvas.addEventListener('pointerup', releasePointer)
     host.addEventListener('keydown', key)
-    const resize = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
+    function resizeCanvas(width, height) {
       if (!width || !height) return
       renderer.setSize(width, height)
       camera.aspect = width / height
       camera.fov = Math.max(39, THREE.MathUtils.radToDeg(2 * Math.atan(3.1 / (initial.length() * camera.aspect))))
       camera.updateProjectionMatrix()
+    }
+    const resize = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      resizeCanvas(width, height)
     })
-    resize.observe(host)
+    function mountCanvas(target) {
+      const visibleTarget = !viewer && target?.clientWidth && target.clientHeight ? target : host
+      if (canvas.parentNode === visibleTarget) return
+      resize.disconnect()
+      visibleTarget.appendChild(canvas)
+      resizeCanvas(visibleTarget.clientWidth, visibleTarget.clientHeight)
+      resize.observe(visibleTarget)
+    }
+    mountCanvas(presentation.current.displayTarget)
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     let prior = 0, time = 0
+    let paintedTarget = null
+    function renderFrame() {
+      renderer.render(scene, camera)
+      const target = presentation.current.displayTarget
+      if (target && target !== paintedTarget && canvas.parentNode === target) {
+        paintedTarget = target
+        callbacks.current.onDisplayReady?.(true)
+      }
+    }
     renderer.setAnimationLoop(now => {
       const dt = prior ? Math.min((now - prior) / 1000, .05) : .016
       prior = now
+      if (presentation.current.paused) return
       time += dt
       const next = rotation.current
       if (lastRotation !== next) {
@@ -354,9 +379,24 @@ export default function HologramCanvas({ file, viewer = false, rotation, signals
         }
       }
       controls.update()
-      renderer.render(scene, camera)
+      renderFrame()
     })
     engine.current = {
+      syncReactorDesign(design, displayTarget) {
+        if (!reactor) return
+        mountCanvas(displayTarget)
+        if (currentDesign !== design) {
+          const next = createReactor(design)
+          scene.remove(reactor.root)
+          disposeScene(reactor.root)
+          reactor = next
+          currentDesign = design
+          scene.add(reactor.root)
+        }
+        if (presentation.current.paused) return
+        reactor.tick(time, 0, signals.current, renderer.getPixelRatio(), reduced.matches)
+        renderFrame()
+      },
       reset: resetView,
       show(next) {
         if (show.mixer) show.mixer.stopAllAction()
@@ -455,6 +495,9 @@ export default function HologramCanvas({ file, viewer = false, rotation, signals
     }
   }, [rotation, signals, viewer, control])
 
+  useLayoutEffect(() => {
+    engine.current?.syncReactorDesign(reactorDesign, displayTarget)
+  }, [reactorDesign, themeColor, themeOverride, paused, displayTarget])
   useEffect(() => { engine.current?.reset() }, [reset])
 
   useEffect(() => {
@@ -474,7 +517,7 @@ export default function HologramCanvas({ file, viewer = false, rotation, signals
     return () => { stale = true }
   }, [file, onModel, viewer])
 
-  return <div ref={container} className="hologram-canvas" tabIndex={0} role="group"
+  return <div ref={container} className="hologram-canvas" tabIndex={0} role="group" data-reactor-design={viewer ? undefined : reactorDesign}
     aria-label={viewer ? 'Interaktiver 3D-Modell-Viewer' : 'Interaktiver 3D-Reactor'}>
     {unavailable && <div className="hologram-unavailable" role="status">WebGL 2 ist in diesem Fenster nicht verfügbar.</div>}
   </div>

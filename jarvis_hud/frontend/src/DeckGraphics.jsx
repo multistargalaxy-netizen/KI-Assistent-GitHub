@@ -1,5 +1,8 @@
 import React, { useEffect, useRef } from 'react'
-import { audioMode, bandLevel, bandPalette, spectra } from './voiceSpectrum.js'
+import { SPEECH_COLORS, bandLevel, bandPalette, restingVoiceColors } from './voiceSpectrum.js'
+import { reactorColors } from './components/hologram/reactorDesigns.js'
+
+const defaultVoicePalette = restingVoiceColors(reactorColors('klassisch'))
 
 const shapes = {
   core: <><path d="M6 22 17 4l9 23-10-6Z" /><path d="m16 21 1-17M6 22l10-6 10 11" /></>,
@@ -13,6 +16,10 @@ const shapes = {
   lab: <><path d="M12 4h8M14 4v8l-8 13a2 2 0 0 0 2 3h16a2 2 0 0 0 2-3l-8-13V4" /><path d="M9 20h14" /><circle cx="14" cy="24" r="1" /><circle cx="19" cy="22.5" r="1" /></>,
   syscore: <><rect x="9" y="9" width="14" height="14" rx="2" /><rect x="13" y="13" width="6" height="6" /><path d="M13 5v4m6-4v4m-6 14v4m6-4v4M5 13h4m-4 6h4m14-6h4m-4 6h4" /></>,
   work: <><rect x="5" y="6" width="22" height="21" rx="2" /><path d="M5 12h22m-14 0v15m4-10h6m-6 5h4" /></>,
+  wissen: <><path d="M5 7c4-2 8-2 11 1 3-3 7-3 11-1v18c-4-2-8-2-11 1-3-3-7-3-11-1Z" /><path d="M16 8v18M9 12h4m-4 4h4m6-4h4m-4 4h4" /></>,
+  werkzeuge: <><path d="M20 5a6 6 0 0 0-6 8L5 22l5 5 9-9a6 6 0 0 0 8-6l-4 4-4-1-1-4Z" /></>,
+  automatik: <><circle cx="11" cy="11" r="5" /><path d="M11 4v2m0 10v2m7-7h-2M6 11H4" /><circle cx="22" cy="22" r="5" /><path d="M22 15v2m0 10v2m7-7h-2m-10 0h-2" /></>,
+  verbindungen: <><path d="M10 6v6m12-6v6M7 12h18v4a9 9 0 0 1-18 0Z" /><path d="M16 25v4" /></>,
   settings: <><path d="M16 4l3 4 5 1 1 5 3 2-3 4-1 4-5 1-3 3-3-3-5-1-1-4-3-4 3-3 1-4 5-1Z" /><circle cx="16" cy="16" r="5" /></>,
 }
 
@@ -31,15 +38,17 @@ export function VoiceScope({ signals, phase }) {
     let frame
     const draw = now => {
       const width = canvas.width, height = canvas.height, middle = height / 2
-      const { bands = [], level = 0, phase: audioPhase, alarm } = signals.current
-      const palette = alarm ? spectra.alarm : spectra[audioMode(audioPhase)]
+      const { bands = [], level = 0, phase: audioPhase, voicePalette = defaultVoicePalette } = signals.current
+      const palette = audioPhase === 'speaking' ? SPEECH_COLORS : voicePalette
       context.clearRect(0, 0, width, height)
-      context.strokeStyle = '#0a5688'
+      context.strokeStyle = palette[1]
+      context.globalAlpha = .25
       context.beginPath()
       context.moveTo(0, middle)
       context.lineTo(width, middle)
       context.stroke()
-      context.shadowBlur = 5
+      context.globalAlpha = 1
+      context.shadowBlur = 3
       const tick = reduce.matches ? 0 : now * .013
       for (let index = 0; index < 70; index++) {
         const x = width * (index + .5) / 70

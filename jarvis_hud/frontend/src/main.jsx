@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import AutonomousTask from './AutonomousTask.jsx'
 import { DeckIcon, VoiceScope } from './DeckGraphics.jsx'
@@ -14,6 +14,7 @@ import ForgePanel, { BuilderCard } from './ForgePanel.jsx'
 import VoiceOnboarding, { Readout, ShutdownConfirm } from './VoiceOnboarding.jsx'
 import WorkspacePanel from './WorkspacePanel.jsx'
 import StudioPanel, { STUDIO_SECTIONS, StudioStatus, uploadFile } from './StudioPanel.jsx'
+import { useUiSprache } from './Werkzeuge.jsx'
 import { installSelectSkin } from './selectSkin.js'
 
 installSelectSkin()
@@ -32,7 +33,12 @@ import './flight-deck.css'
 import './visor-skin.css'
 import './module-layout.css'
 import './layout-shell.css'
-import { audioMode } from './voiceSpectrum.js'
+import { SPEECH_COLORS, audioMode, restingVoiceColors } from './voiceSpectrum.js'
+import AssistantAvatar, { avatarPreferences } from './AssistantAvatar.jsx'
+import { AvatarDialog, AvatarSettings, avatarImage } from './AvatarSettings.jsx'
+import './assistant-avatar.css'
+import ReactorDesignPicker, { ReactorDesignChoices } from './components/hologram/ReactorDesignPicker.jsx'
+import { REACTOR_ALARM_COLORS, REACTOR_STORAGE_KEY, reactorColors, reactorDesignId } from './components/hologram/reactorDesigns.js'
 
 const STORAGE = 'jarvis-hud-history-v1'
 const VOICE_IDLE = { phase: 'idle', always: false, muted: false, ptt: false, paused: false }
@@ -109,16 +115,45 @@ function themeColorOf(logo, farbe) {
   return logo && logo !== 'auge' ? LOGOS[logo]?.color ?? null : null
 }
 
+function identityFrom(event, previous = {}) {
+  return {
+    name: event.name || 'Assistent',
+    person: event.person || previous.person || 'owner',
+    chosen: event.chosen !== false,
+    logo: event.logo || 'auge',
+    farbe: event.farbe ?? null,
+    akzentfarbe: toHex(event.akzentfarbe),
+    hintergrund: event.hintergrund || 'stadt',
+    ...avatarPreferences(event),
+    avatar_bild: event.avatar_bild,
+    suggestions: event.suggestions ?? previous.suggestions ?? [],
+  }
+}
+
+function startupIdentity() {
+  const serialized = document.getElementById('root')?.dataset.startupIdentity
+  if (serialized) {
+    try {
+      return { ...identityFrom(JSON.parse(serialized)), hasAppearance: true, loaded: false }
+    } catch { /* Die Ersteinrichtung erhält die Identität über den WebSocket. */ }
+  }
+  return { ...identityFrom({}), hasAppearance: false, loaded: false }
+}
+
 // Kleine Vorschau der App im gewählten Design: Hintergrund, Titelleiste mit Logo, Auge und eine Beispiel-Antwort.
-function DesignPreview({ name, logo, color, background, person }) {
-  const accent = toHex(themeColorOf(logo, color)) || '#39c6f0'
+function DesignPreview({ name, logo, background, person, identity, palette }) {
+  const [, accent, highlight] = palette
+  const avatar = avatarPreferences(identity)
   const image = backgroundUrl(background)
   const title = name ? name.toUpperCase().split('').join('.') + '.' : 'NAME'
   return <div className={'design-preview' + (image ? '' : ' city')} style={{ '--preview-accent': accent, ...(image ? { backgroundImage: image } : {}) }}
     aria-label="Vorschau des Designs">
-    <div className="design-preview-bar"><AssistantLogo id={logo} name={name} color={color} size={18} /><strong>{title}</strong><i /></div>
+    <div className="design-preview-bar"><AssistantLogo id={logo} name={name} color={accent} size={18} /><strong>{title}</strong><i /></div>
     <div className="design-preview-rail">{[0, 1, 2, 3, 4].map(index => <i key={index} className={index === 0 ? 'on' : ''} />)}</div>
-    <div className="design-preview-eye" aria-hidden="true"><i /><i /><i /><b /></div>
+    {avatar.avatar_groesse !== 'aus' && <div className="design-preview-eye" aria-hidden="true">
+      <AssistantAvatar design={avatar.avatar} color={accent} highlight={highlight} motion={avatar.avatar_bewegung}
+        image={avatarImage(identity)} placement="preview" />
+    </div>}
     <div className="design-preview-chat">
       <small>{(name || 'Assistent').toUpperCase()}</small>
       <p>Zu Ihren Diensten{person ? ', ' + person : ''}. Was darf ich für Sie erledigen?</p>
@@ -127,10 +162,13 @@ function DesignPreview({ name, logo, color, background, person }) {
   </div>
 }
 
-function NamePicker({ identity, send, first, onClose, previewEye, person }) {
+function NamePicker({ identity, send, first, onClose, onPreview, reactorDesign, onSaveReactor, person }) {
   const dialog = useRef(null)
   const [pick, setPick] = useState(identity.chosen ? identity.name : '')
   const [own, setOwn] = useState('')
+  const [appearanceStep, setAppearanceStep] = useState(false)
+  const [pickedReactor, setPickedReactor] = useState(reactorDesign)
+  const nameStep = useRef(null)
   const [ownLogo, setOwnLogo] = useState('')
   const [color, setColor] = useState(identity.chosen ? identity.farbe ?? null : null)
   const [background, setBackground] = useState(identity.chosen ? identity.hintergrund ?? 'stadt' : 'stadt')
@@ -147,17 +185,13 @@ function NamePicker({ identity, send, first, onClose, previewEye, person }) {
   if (!own.trim()) ownColor.current = null
   else if (ownColor.current === null) ownColor.current = themeColorOf(suggestion?.logo ?? identity.logo, identity.chosen ? identity.farbe : null) || '#39c6f0'
   const shownColor = color ?? (own.trim() ? ownColor.current : null)
-  // Live-Vorschau: das Design ändert sich schon beim Auswählen; Abbrechen stellt es wieder her.
+  const identityColor = toHex(themeColorOf(previewLogo, shownColor))
+  const palette = reactorColors(pickedReactor, identityColor, identity.akzentfarbe)
   useEffect(() => {
-    if (pick || own.trim()) {
-      applyTheme({ color: themeColorOf(previewLogo, shownColor), background })
-      previewEye?.(toHex(themeColorOf(previewLogo, shownColor)))
-    }
-  }, [previewLogo, shownColor, background, pick, own])
-  useEffect(() => () => {
-    previewEye?.(undefined)
-    applyTheme({ color: themeColorOf(identity.logo, identity.farbe), background: identity.hintergrund ?? 'stadt' })
-  }, [])
+    if (pick || own.trim()) onPreview({ reactor: pickedReactor, color: identityColor, background })
+    else onPreview(null)
+  }, [pickedReactor, identityColor, background, pick, own, onPreview])
+  useEffect(() => () => onPreview(null), [onPreview])
   // Neuer eigener Name: automatisch den ersten selbst entworfenen Vorschlag vorwählen.
   useEffect(() => {
     if (own.trim() && (!ownLogo || ownLogo.startsWith('gen:'))) setOwnLogo(generatedLogos(own.trim())[0].id)
@@ -168,12 +202,23 @@ function NamePicker({ identity, send, first, onClose, previewEye, person }) {
     if (element && !element.open) element.showModal()
     return () => element?.open && element.close()
   }, [])
+  function saveIdentity(avatar) {
+    const logo = own.trim() ? ownLogo : suggestion?.logo
+    const sent = send('identity_set', { name: value, logo, farbe: own.trim() ? shownColor : color, hintergrund: background, ...avatar })
+    if (sent) {
+      if (first) onSaveReactor(pickedReactor)
+      onClose()
+    }
+    return sent
+  }
   return <dialog ref={dialog} className="panel name-picker" aria-labelledby="name-picker-title" data-keep-name=""
     onCancel={event => { event.preventDefault(); if (!first) onClose() }}>
-    <div className="panel-caption"><h2 id="name-picker-title">{first ? 'Wie soll Ihr Assistent heißen?' : 'Name des Assistenten'}</h2>
+    <div className="panel-caption"><h2 id="name-picker-title">{appearanceStep ? 'Aussehen' : first ? 'Wie soll Ihr Assistent heißen?' : 'Name des Assistenten'}</h2>
       <span className="bracket">für alle Personen</span></div>
+    <div hidden={appearanceStep}>
     <div className="forge-form">
-      <DesignPreview name={value} logo={previewLogo || 'auge'} color={shownColor} background={background} person={person} />
+      <DesignPreview name={value} logo={previewLogo || 'auge'} background={background} person={person}
+        identity={identity} palette={palette} />
       <p className="forge-help">Wählen Sie einen Namen oder geben Sie einen eigenen ein. Er steht danach überall in der App, und auf diesen Namen
         hört er beim Sprechen. Mit „Anhören“ stellt er sich vor. Ändern geht jederzeit unter Einstellungen.</p>
       <div className="name-cards">
@@ -222,16 +267,43 @@ function NamePicker({ identity, send, first, onClose, previewEye, person }) {
         </div>
       </div>
       <div className="voice-buttons">
-        <button type="button" className="secondary forge-go" disabled={!value} onClick={() => {
-          const logo = own.trim() ? ownLogo : (identity.suggestions ?? []).find(item => item.name === pick)?.logo
-          send('identity_set', { name: value, logo, farbe: own.trim() ? shownColor : color, hintergrund: background })
-          onClose()
-        }}>{value ? '„' + value + '“ übernehmen' : 'Namen wählen'}</button>
+        <button ref={nameStep} type="button" className="secondary forge-go" disabled={!value}
+          onClick={() => first ? setAppearanceStep(true) : saveIdentity()}>
+          {first ? 'Weiter zum Aussehen' : value ? '„' + value + '“ übernehmen' : 'Namen wählen'}
+        </button>
         {own.trim().length > 1 && <button type="button" className="text-button" onClick={() => send('identity_preview', { name: own.trim() })}>Anhören</button>}
         {!first && <button type="button" className="text-button" onClick={onClose}>Abbrechen</button>}
       </div>
     </div>
+    </div>
+    {first && <AvatarSettings active={appearanceStep} identity={identity} palette={palette}
+      hologramChoices={<ReactorDesignChoices value={pickedReactor} onChange={setPickedReactor} color={identityColor} customColor={identity.akzentfarbe} />}
+      onSave={saveIdentity} backLabel="Zurück" onBack={() => {
+        setAppearanceStep(false)
+        requestAnimationFrame(() => nameStep.current?.focus())
+      }} />}
   </dialog>
+}
+
+function AppearanceColor({ selected, color, disabled, onSelect }) {
+  const [picked, setPicked] = useState(color)
+  return <fieldset className="appearance-colors" disabled={disabled}>
+    <legend>Designfarbe</legend>
+    <div className="appearance-color-controls">
+      <button type="button" className="secondary" aria-pressed={!selected} onClick={() => onSelect(null)}>Automatisch</button>
+      {LOGO_COLORS.filter(option => option.id).map(option => <button key={option.id} type="button"
+        className="secondary appearance-color-swatch" aria-label={option.label} title={option.label}
+        aria-pressed={selected === option.id} style={{ '--swatch': option.id }}
+        onClick={() => onSelect(option.id)}>
+        <span aria-hidden="true" />
+      </button>)}
+      <label>Eigene Farbe
+        <input type="color" value={picked} onChange={event => setPicked(event.target.value)} />
+      </label>
+      <button type="button" className="secondary" disabled={picked === selected}
+        onClick={() => onSelect(picked)}>Farbe übernehmen</button>
+    </div>
+  </fieldset>
 }
 
 function PersonPicker({ people, person, onPick }) {
@@ -246,28 +318,34 @@ function PersonPicker({ people, person, onPick }) {
 const windowAction = action => window.pywebview?.api?.window_action(action)
 const LABELS = { running: 'Läuft', done: 'Erledigt', denied: 'Abgelehnt', failed: 'Fehler', interrupted: 'Unterbrochen' }
 const DEEP_ROLES = ['Architekt', 'Executor', 'Reviewer']
-const TABS = ['hud', 'studio', 'lab', 'syscore', 'vision', 'blueprint', 'memory', 'routines', 'mcp', 'voice', 'forge', 'work', 'settings']
+const TABS = ['hud', 'studio', 'work', 'wissen', 'memory', 'werkzeuge', 'vision', 'lab', 'blueprint', 'automatik', 'routines', 'verbindungen', 'mcp', 'syscore', 'forge', 'voice', 'settings']
 const NAVIGATION = {
   hud: ['Start', 'core'], studio: ['Kommandozentrale', 'studio'], lab: ['Kreativlabor', 'lab'], syscore: ['Systemkern', 'syscore'], blueprint: ['3D-Viewer', 'viewer'], memory: ['Memory & Vault', 'vault'],
   routines: ['Routinen', 'routines'], mcp: ['MCP Extensions', 'mcp'],
   voice: ['Security & Voice', 'voice'], forge: ['JARVIS FORGE', 'forge'],
   vision: ['Optical Sensor', 'viewer'], work: ['Arbeitsplatz', 'work'], settings: ['Einstellungen', 'settings'],
+  wissen: ['Wissensarchiv', 'wissen'], werkzeuge: ['Werkzeuge', 'werkzeuge'], automatik: ['Automatik', 'automatik'], verbindungen: ['Verbindungen', 'verbindungen'],
 }
 
+// Menüleiste: jede Funktion hat einen festen, logischen Platz
 const NAV_GROUPS = [
   ['Start', ['hud']],
-  ['Gespräch', ['studio', 'work', 'memory']],
-  ['Werkstatt', ['lab', 'blueprint', 'forge']],
-  ['Steuerung', ['routines', 'vision', 'mcp']],
-  ['System', ['syscore', 'voice', 'settings']],
+  ['Gespräch', ['studio', 'work']],
+  ['Wissen', ['wissen', 'memory']],
+  ['Werkzeuge', ['werkzeuge', 'vision']],
+  ['Kreativ', ['lab', 'blueprint']],
+  ['Automatik', ['automatik', 'routines']],
+  ['Verbindungen', ['verbindungen', 'mcp']],
+  ['System', ['syscore', 'forge', 'voice', 'settings']],
 ]
 const NAV_ORDER = NAV_GROUPS.flatMap(([, ids]) => ids)
 const groupOf = tab => NAV_GROUPS.find(([, ids]) => ids.includes(tab))?.[0] ?? ''
 const SEARCH_WORDS = {
   hud: 'start auge dashboard konsole übersicht', studio: 'modus pygpt chat', work: 'notizen vorlagen arbeitsplatz',
   memory: 'gedächtnis vault dokumente erinnerung fakten', lab: 'kreativ bilder zeichnen übersetzen', blueprint: '3d modell viewer stl',
-  forge: 'upgrade selbst bauen fähigkeit evolution lernbuch wunschliste lernen vorbauen baumeister claude codex fehler reparatur reparieren selbstheilung', routines: 'alltag termine musik medien wecker timer lautstärke smart home',
-  vision: 'kamera bildschirm fenster sensor', mcp: 'erweiterungen plugins server', syscore: 'system werkzeuge',
+  forge: 'upgrade selbst bauen fähigkeit evolution lernbuch wunschliste lernen vorbauen baumeister claude codex fehler reparatur reparieren selbstheilung', routines: 'alltag termine musik medien wecker timer lautstärke',
+  vision: 'kamera bildschirm fenster sensor', mcp: 'erweiterungen plugins server', syscore: 'system neuralkern modell',
+  wissen: 'wissen archiv dokumente übersetzen', werkzeuge: 'werkzeuge tools plugins', automatik: 'automatik mission zeitplan kurzbefehle smart home licht lampen', verbindungen: 'verbindungen zugänge schlüssel konten dienste',
   voice: 'stimme sicherheit voice-lock stimmprobe sprecher name anrede assistent umbenennen personen', settings: 'einstellungen optionen bildschirm monitor fernseher größe auflösung',
   'studio:modes': 'modus agent recherche vision experten', 'studio:mission': 'plan schritte agent', 'studio:shortcuts': 'stichwort makro routine',
   'studio:presets': 'persona assistent charakter', 'studio:chats': 'logbuch verlauf unterhaltungen export pdf word löschen umbenennen',
@@ -276,12 +354,22 @@ const SEARCH_WORDS = {
   'studio:camera': 'kamera webcam foto', 'studio:draw': 'zeichnen skizze malen', 'studio:tools': 'plugins werkzeuge freigabe',
   'studio:model': 'modell ollama openai claude verbrauch', 'studio:tune': 'persönlichkeit humor frech flirt schrift temperatur',
   'studio:access': 'zugänge schlüssel api key passwort', 'settings:model': 'modell gehirn ollama gemini groq', 'settings:audio': 'stimme lautsprecher mikrofon ton',
-  'settings:appearance': 'größe skalierung oberfläche hand tracking lernen bildschirm monitor fernseher auflösung zoom', 'work:notes': 'notiz', 'work:templates': 'prompt vorlage', 'work:history': 'verlauf',
+  'studio:dateien': 'dateien ordner explorer datei manager', 'studio:editor': 'editor text bearbeiten notepad', 'studio:terminal': 'terminal konsole powershell python code ausführen sandkasten',
+  'studio:browser': 'browser internet webseite surfen', 'studio:canvas': 'canvas html webseite bauen', 'studio:player': 'player musik video abspielen bilder',
+  'studio:transkript': 'transkribieren abschreiben audio video text', 'studio:kalender': 'kalender termine notizen tag', 'studio:agenten': 'agenten baukasten agent workflow',
+  'studio:apis': 'api befehle schnittstelle webhook', 'studio:dienste': 'google gmail drive youtube x twitter facebook bitbucket tuya video sftp dienste konten',
+  'studio:bedeutung': 'bedeutung semantisch suche embeddings', 'studio:profile': 'profile profil umschalten', 'studio:ordner': 'ordner gespräche sortieren',
+  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
+  'settings:appearance': 'farbe farbauswahl akzentfarbe hologramm kern reaktor avatar gesicht aussehen auge design größe skalierung oberfläche hand tracking lernen bildschirm monitor fernseher auflösung zoom', 'work:notes': 'notiz', 'work:templates': 'prompt vorlage', 'work:history': 'verlauf',
 }
 const STUDIO_GROUPS = {
-  studio: ['modes', 'mission', 'shortcuts', 'presets', 'chats', 'files', 'tune'],
-  lab: ['images', 'draw', 'translate', 'camera'],
-  syscore: ['knowledge', 'schedule', 'tools', 'model', 'access'],
+  studio: ['modes', 'presets', 'tune', 'chats', 'ordner', 'files'],
+  wissen: ['knowledge', 'bedeutung', 'translate'],
+  werkzeuge: ['dateien', 'editor', 'terminal', 'browser', 'canvas', 'player', 'transkript', 'kalender', 'tools'],
+  lab: ['images', 'draw', 'camera'],
+  automatik: ['smarthome', 'mission', 'agenten', 'shortcuts', 'schedule'],
+  verbindungen: ['dienste', 'apis', 'access'],
+  syscore: ['model', 'profile', 'sicherung', 'papierkorb', 'sprache'],
 }
 const studioTab = section => Object.keys(STUDIO_GROUPS).find(key => STUDIO_GROUPS[key].includes(section)) ?? 'studio'
 const groupSections = tab => Object.fromEntries((STUDIO_GROUPS[tab] ?? []).map(id => [id, STUDIO_SECTIONS[id]]))
@@ -307,42 +395,79 @@ function ScreenPicker({ screens, onMove, compact = false }) {
   </label>
 }
 
-function CommandSearch({ open, onClose, onPick }) {
+// Suchtext vereinfachen: klein, Umlaute wie ae/oe/ue, nur Buchstaben und Ziffern
+const plainText = text => String(text).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+  .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+const SEARCH_INDEX = SEARCH_ENTRIES.map(entry => ({ ...entry, plain: plainText(entry.text), tokens: plainText(entry.text).split(' ') }))
+// Fast-Treffer: ein Buchstabe falsch, vertauscht, zu viel oder zu wenig
+function nearly(word, token) {
+  if (token.startsWith(word) || (word.length >= 4 && token.includes(word))) return true
+  if (word.length < 4 || Math.abs(word.length - token.length) > 1) return false
+  let a = 0, b = 0, edits = 0
+  while (a < word.length && b < token.length) {
+    if (word[a] === token[b]) { a++; b++; continue }
+    if (++edits > 1) return false
+    if (word[a + 1] === token[b] && word[a] === token[b + 1]) { a += 2; b += 2; continue }
+    if (word.length > token.length) a++
+    else if (word.length < token.length) b++
+    else { a++; b++ }
+  }
+  return edits + (word.length - a) + (token.length - b) <= 1
+}
+function searchHits(query) {
+  const words = plainText(query).split(' ').filter(Boolean)
+  if (!words.length) return SEARCH_INDEX
+  const exact = SEARCH_INDEX.filter(entry => words.every(word => entry.plain.includes(word)))
+  if (exact.length) return exact.sort((x, y) => (plainText(y.label).startsWith(words[0]) ? 1 : 0) - (plainText(x.label).startsWith(words[0]) ? 1 : 0))
+  const score = entry => words.filter(word => entry.tokens.some(token => nearly(word, token))).length
+  return SEARCH_INDEX.map(entry => [entry, score(entry)]).filter(([, value]) => value > 0)
+    .sort((x, y) => y[1] - x[1]).map(([entry]) => entry)
+}
+
+function CommandSearch({ open, onClose, onPick, onAsk, onWish, name = 'Solaris' }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const field = useRef(null)
+  const list = useRef(null)
   useEffect(() => {
     if (!open) return
     setQuery('')
     setIndex(0)
     requestAnimationFrame(() => field.current?.focus())
   }, [open])
+  useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [index])
   if (!open) return null
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
-  const hits = SEARCH_ENTRIES.filter(entry => words.every(word => entry.text.includes(word))).slice(0, 12)
+  const hits = searchHits(query)
   const pick = entry => {
     if (!entry) return
     onPick(entry)
     onClose()
   }
+  const text = query.trim()
   return <div className="v1-search-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="v1-search panel" role="dialog" aria-modal="true" aria-label="Bereich suchen">
-      <input ref={field} value={query} aria-label="Bereich suchen" placeholder="Wohin? Zum Beispiel Export, Kamera, Stimme …"
+      <input ref={field} value={query} aria-label="Bereich suchen" placeholder="Wohin? Zum Beispiel Lampen, Export, Kamera, Stimme …"
         role="combobox" aria-expanded="true" aria-controls="v1-search-list" aria-activedescendant={hits[index] ? 'v1-hit-' + hits[index].key : undefined}
         onChange={event => { setQuery(event.target.value); setIndex(0) }}
         onKeyDown={event => {
           if (event.key === 'Escape') { event.preventDefault(); onClose() }
           else if (event.key === 'ArrowDown') { event.preventDefault(); setIndex(value => Math.min(value + 1, Math.max(hits.length - 1, 0))) }
           else if (event.key === 'ArrowUp') { event.preventDefault(); setIndex(value => Math.max(value - 1, 0)) }
-          else if (event.key === 'Enter') { event.preventDefault(); pick(hits[index]) }
+          else if (event.key === 'Enter') { event.preventDefault(); hits[index] ? pick(hits[index]) : text && (onAsk(text), onClose()) }
         }} />
-      <ul id="v1-search-list" role="listbox" aria-label="Treffer">
+      <p className="v1-search-count">{text ? `${hits.length} Treffer` : `Alle ${hits.length} Bereiche – tippen zum Eingrenzen`}</p>
+      <ul id="v1-search-list" ref={list} role="listbox" aria-label="Treffer">
         {hits.map((entry, position) => <li key={entry.key} id={'v1-hit-' + entry.key} role="option" aria-selected={position === index}
           onMouseEnter={() => setIndex(position)} onMouseDown={event => { event.preventDefault(); pick(entry) }}>
           <strong>{entry.label}</strong><span>{entry.path}</span></li>)}
-        {!hits.length && <li className="v1-search-empty">Nichts gefunden. Sagen Sie es JARVIS einfach unten in der Befehlszeile.</li>}
+        {!hits.length && <li className="v1-search-empty">Kein Bereich passt zu „{text}“.</li>}
       </ul>
-      <p className="v1-search-hint"><kbd>↑</kbd><kbd>↓</kbd> wählen · <kbd>Enter</kbd> öffnen · <kbd>Esc</kbd> schließen</p>
+      {text && <div className="v1-search-more">
+        <button type="button" className="secondary" onClick={() => { onAsk(text); onClose() }}>{name} fragen: „{text}“</button>
+        <button type="button" className="text-button" title="Kommt auf die Wunschliste in der Forge. Solaris baut und testet es dort – eingebaut wird erst nach deiner Freigabe."
+          onClick={() => { onWish(text); onClose() }}>Fehlt? {name} soll es bauen</button>
+      </div>}
+      <p className="v1-search-hint"><kbd>↑</kbd><kbd>↓</kbd> wählen · <kbd>Enter</kbd> öffnen · <kbd>Esc</kbd> schließen · oder einfach sagen: „Öffne Smart Home“</p>
     </div>
   </div>
 }
@@ -372,13 +497,6 @@ function loadHistory() {
   } catch {
     return { messages: [], tools: [] }
   }
-}
-
-function JarvisEye({ level, phase, learning = false }) {
-  return <div className="app-eye" data-learning={learning || undefined} style={{ '--eye-energy': Math.min(1, Math.max(0, level || 0)) }}>
-    <div className="eye-field" aria-hidden="true"><i className="eye-orbit" /><span className="eye-outline"><i className="eye-iris" /></span></div>
-    <span className="eye-phase">{phase}</span>
-  </div>
 }
 
 function AnimatedValue({ value, digits = 0 }) {
@@ -536,12 +654,33 @@ function App() {
   const [lernen, setLernen] = useState({ eintraege: [], wuensche: [] })
   const [fehler, setFehler] = useState({ items: [], offen: 0, schwelle: 10 })
   const [sleepMode, setSleepMode] = useState(false)
-  const [identity, setIdentity] = useState({ name: 'Assistent', person: 'owner', chosen: true, loaded: false, suggestions: [] })
+  const [identity, setIdentity] = useState(startupIdentity)
   const [namePicker, setNamePicker] = useState(false)
+  const [avatarDialog, setAvatarDialog] = useState(false)
+  const [reactorPicker, setReactorPicker] = useState(false)
+  const [bootDisplay, setBootDisplay] = useState(null)
+  const [bootPainted, setBootPainted] = useState(false)
+  const [reactorExpanded, setReactorExpanded] = useState(false)
+  const [designPreview, setDesignPreview] = useState(null)
+  const [reactorDesign, setReactorDesign] = useState(() => {
+    try { return reactorDesignId(localStorage.getItem(REACTOR_STORAGE_KEY)) } catch { return 'klassisch' }
+  })
+  function saveReactorDesign(design) {
+    setReactorDesign(design)
+    setReactorPicker(false)
+    try { localStorage.setItem(REACTOR_STORAGE_KEY, design) } catch { /* Speicher nicht verfügbar */ }
+  }
+  const configuredColor = toHex(themeColorOf(identity.logo, identity.farbe))
+  const activeReactorDesign = designPreview?.reactor ?? reactorDesign
+  const activeColor = designPreview ? designPreview.color : configuredColor
+  const activeBackground = designPreview?.background ?? identity.hintergrund ?? 'stadt'
+  const palette = reactorColors(activeReactorDesign, activeColor, identity.akzentfarbe)
+  const accent = palette[1]
   useBranding(identity.loaded ? identity.name : null)
-  useEffect(() => {
-    if (identity.loaded) applyTheme({ color: themeColorOf(identity.logo, identity.farbe), background: identity.hintergrund ?? 'stadt' })
-  }, [identity.loaded, identity.logo, identity.farbe, identity.hintergrund])
+  const showAppearance = identity.hasAppearance
+  useLayoutEffect(() => {
+    if (showAppearance) applyTheme({ color: accent, background: activeBackground })
+  }, [showAppearance, accent, activeBackground])
   useEffect(() => {
     const open = () => setNamePicker(true)
     window.addEventListener('assistant:name-picker', open)
@@ -614,12 +753,19 @@ function App() {
   const [buildMode, setBuildMode] = useState(false)
   const rotation = useRef({ x: 0, y: 0 })
   const signals = useRef({})
-  const eyePreview = useRef(undefined)  // Farbe des Auges während der Auswahl im Namensfenster
   const workspace = useRef(null)
   const [settingsSection, setSettingsSection] = useState('model')
   const [workSection, setWorkSection] = useState('notes')
   const [library, setLibrary] = useState(null)
   const [studio, setStudio] = useState(null)
+  const [wz, setWz] = useState({})
+  // Neue Bereiche (Werkzeuge, Agenten, Dienste …): Daten je Bereich zusammenführen
+  const mergeWz = useCallback(event => setWz(previous => {
+    const { bereich, type, ...data } = event
+    const old = previous[bereich] ?? {}
+    if (bereich === 'terminal' && data.eintrag) data.verlauf = [...(old.verlauf ?? []), data.eintrag].slice(-60)
+    return { ...previous, [bereich]: { ...old, ...data } }
+  }), [])
   const [studioSection, setStudioSection] = useState('modes')
   const [studioNotice, setStudioNotice] = useState(null)
   const studioLoaded = useRef(false)
@@ -647,7 +793,6 @@ function App() {
   const [mission, setMission] = useState(null)
   const [imageBusy, setImageBusy] = useState(false)
   const [camera, setCamera] = useState(null)
-  const MODE_COLORS = { completion: '#9be7ff', files: '#5aa9ff', research: '#4fd18b', vision: '#b48bff', agent: '#ff9f43', expert: '#f3c467', computer: '#ff6b5b', image: '#ff7ad9' }
   const navigate = useRef(null)
   useEffect(() => {
     if (!studioNotice) return
@@ -734,7 +879,7 @@ function App() {
       const ws = new WebSocket('ws://' + backend + '/ws' + (DESKTOP ? '?desktop=1' : ''))
       socket.current = ws
       let opened = false
-      ws.onopen = () => { opened = true; setConnected(true) }
+      ws.onopen = () => { opened = true; setConnected(true); ws.send(JSON.stringify({ type: 'wz_status' })) }
       ws.onclose = () => {
         if (stopped) return
         if (opened) indicateFault()
@@ -886,6 +1031,7 @@ function App() {
             break
           case 'studio_translation': setTranslation(event); break
           case 'studio_mission': setMission(event); break
+          case 'wz': mergeWz(event); break
           case 'studio_camera_result': setCamera(event); break
           case 'studio_upload': dispatchEvent(new CustomEvent('jarvis-upload', { detail: event })); break
           case 'studio_image_busy': setImageBusy(Boolean(event.active)); break
@@ -916,7 +1062,9 @@ function App() {
           case 'baumeister_state': setBaumeister(event); break
           case 'abo_answering': setAboAnswering(event.name || null); break
           case 'sleep_state': setSleepMode(Boolean(event.active)); break
-          case 'identity_state': setIdentity(current => ({ ...current, name: event.name || 'Assistent', person: event.person || current.person, chosen: event.chosen !== false, logo: event.logo || 'auge', farbe: event.farbe ?? null, hintergrund: event.hintergrund || 'stadt', loaded: true, suggestions: event.suggestions ?? current.suggestions })); break
+          case 'identity_state':
+            setIdentity(current => ({ ...identityFrom(event, current), hasAppearance: true, loaded: true }))
+            break
           case 'fehler_state': setFehler({ items: event.items ?? [], offen: event.offen ?? 0, schwelle: event.schwelle ?? 10, auto: event.auto, repairing: Boolean(event.repairing) }); break
           case 'lernen_state': setLernen({ eintraege: event.eintraege ?? [], wuensche: event.wuensche ?? [], vorbau: event.vorbau }); break
           case 'desktop_display': moveScreenRef.current?.(event.id); break
@@ -1074,9 +1222,17 @@ function App() {
     document.getElementById('tab-' + id)?.focus()
     if (id === 'voice') send('voice_settings_get', {})
   }
+  useUiSprache(wz.ui, send)
+  useEffect(() => {
+    const go = event => navigate.current?.(event.detail)
+    const data = event => mergeWz(event.detail)
+    addEventListener('solaris:navigate', go)
+    addEventListener('solaris:wz', data)
+    return () => { removeEventListener('solaris:navigate', go); removeEventListener('solaris:wz', data) }
+  }, [mergeWz])
   navigate.current = event => {
     if (!TABS.includes(event.tab)) return
-    if (event.tab === 'studio' && event.section) event = { ...event, tab: studioTab(event.section) }
+    if (event.section && STUDIO_SECTIONS[event.section] && (event.tab === 'studio' || STUDIO_GROUPS[event.tab])) event = { ...event, tab: studioTab(event.section) }
     setTab(event.tab)
     if (event.section) {
       if (STUDIO_GROUPS[event.tab] && STUDIO_SECTIONS[event.section]) setStudioSection(event.section)
@@ -1127,7 +1283,20 @@ function App() {
     voice.phase === 'speaking' && !voice.muted ? 'JARVIS spricht' : irritation ? 'Leicht verstimmt' :
     curiosity?.learning ? 'Lernt im Ruhemodus' : connected ? 'Bereitschaft' : 'Offline'
   const learning = Boolean(curiosity?.learning)
-  signals.current = { wake, level, bands, phase: voice.phase, active: busy, alarm, alarmKind, irritation: alarm ? 0 : irritation, scan: Boolean(scan) || learning, learning, pointer }
+  const avatar = avatarPreferences(identity)
+  const visualVoicePhase = voice.phase === 'speaking' && (voice.paused || voice.muted) ? 'idle' : voice.phase
+  const voiceMode = audioMode(visualVoicePhase)
+  const speaking = voiceMode === 'output'
+  const keepReactorColors = Boolean(shutdown) || voiceMode !== 'idle'
+  const showAlarmColor = alarm && !keepReactorColors
+  const [, avatarColor, avatarHighlight] = showAlarmColor ? REACTOR_ALARM_COLORS : palette
+  const voicePalette = showAlarmColor ? REACTOR_ALARM_COLORS : restingVoiceColors(palette)
+  const [voiceHighlight, voiceAccent] = speaking ? SPEECH_COLORS : [voicePalette[0], avatarColor]
+  const avatarProps = {
+    design: avatar.avatar, level: Math.max(level, wake ? .55 : 0), phase, learning, speaking,
+    color: avatarColor, highlight: avatarHighlight, motion: avatar.avatar_bewegung, image: avatarImage(identity),
+  }
+  signals.current = { wake, level, bands, phase: visualVoicePhase, active: busy, alarm, alarmKind, irritation: alarm ? 0 : irritation, scan: Boolean(scan) || learning, learning, pointer, voicePalette, keepReactorColors }
   const studioActive = Boolean(studio) && (studio.mode !== 'chat' || studio.preset !== 'jarvis') && (studio.scope === 'global' || tab === 'studio')
   const studioMode = studioActive ? studio.modes.find(item => item.id === studio.mode) : null
   const studioPreset = studioActive ? studio.presets.find(item => item.id === studio.preset) : null
@@ -1135,11 +1304,11 @@ function App() {
   const aboLabel = abo ? (abo === 'claude' ? 'Claude (Abo) antwortet' : 'Codex (Abo) antwortet') : null
   const modeLabel = [studioActive && studio.mode !== 'chat' && studioMode?.label, studioActive && studio.preset !== 'jarvis' && studioPreset?.name, aboLabel]
     .filter(Boolean).join(' · ') || null
-  // Großes Auge in der Designfarbe des Assistenten (Option 2: ganzes Auge, Alarm bleibt rot).
-  signals.current.themeColor = eyePreview.current !== undefined ? eyePreview.current
-    : identity.loaded ? toHex(themeColorOf(identity.logo, identity.farbe)) : null
-  signals.current.modeColor = studioActive ? (MODE_COLORS[studio.mode] ?? '#e0a640') : abo ? (abo === 'claude' ? '#d97757' : '#10a37f') : null
-  const reactor = <ReactorPanel modeLabel={modeLabel} rotation={rotation} signals={signals} bands={bands} phase={phase}
+  signals.current.themeColor = activeColor
+  signals.current.themeOverride = identity.akzentfarbe
+  const reactor = <ReactorPanel reactorDesign={activeReactorDesign} onChooseDesign={() => setReactorPicker(true)}
+    expanded={reactorExpanded} onToggleSize={tab !== 'hud' ? () => setReactorExpanded(value => !value) : undefined}
+    paused={Boolean(shutdown)} displayTarget={bootDisplay} onDisplayReady={setBootPainted} modeLabel={modeLabel} rotation={rotation} signals={signals} bands={bands} phase={phase}
     modulePulse={modulePulse} activeModules={activeModules} openModule={module => {
       if (module === 'memory') return openTab('memory')
       if (module === 'vision') return openTab('vision')
@@ -1161,10 +1330,12 @@ function App() {
   const optical = <OpticalSensor status={visionStatus} scan={scan} watched={watched} windows={windows} connected={connected}
       busy={busy} ready={model === 'ready'} send={send} submit={submit} />
   return (
-    <main ref={workspace} className="shell flight-deck" style={{ "--dialog-font": studio?.settings?.font ?? 1 }} data-tab={tab} data-native={DESKTOP} data-voice={audioMode(voice.phase)} data-alarm={alarmKind} data-irritation={!alarm && irritation || undefined}>
+    <main ref={workspace} className="shell flight-deck"
+      style={{ '--dialog-font': studio?.settings?.font ?? 1, '--voice-accent': voiceAccent, '--voice-highlight': voiceHighlight }}
+      data-tab={tab} data-native={DESKTOP} data-voice={voiceMode} data-alarm={alarmKind} data-irritation={!alarm && irritation || undefined}>
       <header className="window-bar">
         <div className={'window-title' + (DESKTOP ? ' pywebview-drag-region' : '')} onDoubleClick={DESKTOP ? () => windowAction('maximize') : undefined}>
-          <div className="flight-brand"><AssistantLogo id={identity.logo} name={identity.name} color={identity.farbe} /><span>{identity.chosen ? identity.name.toUpperCase().split('').join('.') + '.' : 'ASSISTENT'}</span></div>
+          <div className="flight-brand"><AssistantLogo id={identity.logo} name={identity.name} color={accent} /><span>{identity.chosen ? identity.name.toUpperCase().split('').join('.') + '.' : 'ASSISTENT'}</span></div>
         </div>
         <span className="workspace-status" role="status"><i data-connected={connected} aria-hidden="true" />{connected ? 'Lokal verbunden' : 'Verbindung wird aufgebaut'}</span>
       {diagnostics && diagnostics.phase !== 'disabled' && <details className="startup-report">
@@ -1218,7 +1389,7 @@ function App() {
       <nav className="v1-rail" aria-label="JARVIS Bereiche">
         <div className="v1-rail-head">
           <div className="visor-voice-pod">
-            <JarvisEye level={Math.max(level, wake ? .55 : 0)} phase={phase} learning={learning} />
+            {avatar.avatar_groesse === 'klein_ecke' && <AssistantAvatar {...avatarProps} placement="ecke" />}
             <VoiceScope signals={signals} phase={phase} />
           </div>
           <button type="button" className="v1-rail-toggle" aria-expanded={!railCompact} onClick={() => setRailCompact(value => !value)}
@@ -1246,7 +1417,8 @@ function App() {
         </div>
       </nav>
 
-      <section className="v1-center" data-home={tab === 'hud' || undefined} aria-label="Arbeitsfläche">
+      <section className="v1-center" data-home={tab === 'hud' || undefined} data-reactor-expanded={reactorExpanded || undefined} aria-label="Arbeitsfläche">
+        {avatar.avatar_groesse === 'gross_mitte' && <AssistantAvatar {...avatarProps} placement="mitte" />}
         <div id="panel-hud" role="tabpanel" aria-labelledby="tab-hud" className="dashboard v1-stage">{reactor}</div>
         <div id="v1-module" className="v1-module" hidden={tab === 'hud'}>
           {(tab === 'settings' || tab === 'work' || STUDIO_GROUPS[tab]) && <div className="v1-submenu" role="toolbar" aria-label={NAVIGATION[tab][0] + ' – Bereiche'}>
@@ -1261,7 +1433,7 @@ function App() {
               </div>
               <div id="panel-studio" role="tabpanel" aria-labelledby={'tab-' + tab} hidden={!STUDIO_GROUPS[tab]}>
                 {STUDIO_GROUPS[tab] && <StudioPanel section={studioSection} studio={studio} send={send} busy={busy}
-                  notice={studioNotice} notify={setStudioNotice} active={studioActive} draft={studioDraft} query={studioQuery} translation={translation} mission={mission} imageBusy={imageBusy} camera={camera} onOpened={() => {}} />}
+                  notice={studioNotice} notify={setStudioNotice} active={studioActive} draft={studioDraft} query={studioQuery} translation={translation} mission={mission} imageBusy={imageBusy} camera={camera} onOpened={() => {}} wz={wz} />}
               </div>
               <div id="panel-work" role="tabpanel" aria-labelledby="tab-work" hidden={tab !== 'work'}>
                 <WorkspacePanel section={workSection} library={library} connected={connected} messages={messages} useDraft={useDraft} />
@@ -1285,6 +1457,15 @@ function App() {
                       </div>
                     </>}
                     {settingsSection === 'appearance' && <>
+                      <AppearanceColor key={identity.akzentfarbe ?? accent} selected={identity.akzentfarbe} color={accent}
+                        disabled={!connected || !identity.loaded || !identity.chosen} onSelect={color => {
+                          if (send('identity_set', { akzentfarbe: color })) {
+                            setIdentity(current => ({ ...current, akzentfarbe: color }))
+                          }
+                        }} />
+                      <button type="button" className="secondary" disabled={!connected || !identity.loaded}
+                        onClick={() => setAvatarDialog(true)}>Gesicht ändern …</button>
+                      <button type="button" className="secondary" onClick={() => setReactorPicker(true)}>Hologramm-Design …</button>
                       {DESKTOP && <div className="hud-switches">
                         <ScreenPicker screens={screens} onMove={moveScreen} />
                         <button type="button" className="secondary" onClick={openNamePicker}>Name des Assistenten ändern …</button>
@@ -1372,7 +1553,7 @@ function App() {
           <DeepTaskProgress progress={deepTask} />
           <AutonomousTask task={autonomous} control={controlAutonomous} />
           <div className="console-log" ref={log} role="log" aria-label="Befehle und Antworten">
-            {!messages.length && <div className="welcome"><AssistantLogo id={identity.logo} name={identity.name} color={identity.farbe} size={64} /><h2>Zu Ihren Diensten{currentPerson?.anrede || currentPerson?.name ? ', ' + (currentPerson.anrede || currentPerson.name) : ''}.</h2><p>Was darf ich für Sie erledigen?</p></div>}
+            {!messages.length && <div className="welcome"><AssistantLogo id={identity.logo} name={identity.name} color={accent} size={64} /><h2>Zu Ihren Diensten{currentPerson?.anrede || currentPerson?.name ? ', ' + (currentPerson.anrede || currentPerson.name) : ''}.</h2><p>Was darf ich für Sie erledigen?</p></div>}
             {messages.length > 2 && <button type="button" className="text-button log-toggle" onClick={() => setFullLog(value => !value)}>
               {fullLog ? 'Nur letzte Antwort zeigen' : `Ganzen Verlauf zeigen (${messages.length})`}</button>}
             {(fullLog ? messages : messages.slice(reply ? -1 : -2)).map(item => <article className={'message ' + item.role} key={item.id}>
@@ -1423,14 +1604,14 @@ function App() {
           title={studio.attachments.map(item => item.name).join(', ')} onClick={() => { openTab('studio'); setStudioSection('files') }}>
           {studio.attachments.length} {studio.attachments.length === 1 ? 'Anhang' : 'Anhänge'}</button>}
         <button type="button" data-ptt="" className="secondary v1-icon v1-mic" aria-pressed={voice.ptt} disabled={!connected}
-          aria-label="Gedrückt halten zum Sprechen" title={'Gedrückt halten zum Sprechen · ' + phase} data-voice={audioMode(voice.phase)}
+          aria-label="Gedrückt halten zum Sprechen" title={'Gedrückt halten zum Sprechen · ' + phase} data-voice={voiceMode}
           onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); sendVoice('voice_ptt', true) }}
           onPointerUp={() => sendVoice('voice_ptt', false)} onPointerCancel={() => sendVoice('voice_ptt', false)}
           onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) { event.preventDefault(); sendVoice('voice_ptt', true) } }}
           onKeyUp={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); sendVoice('voice_ptt', false) } }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
         </button>
-        <span className="v1-phase" data-voice={audioMode(voice.phase)} title={phase}><i aria-hidden="true" />{phase}</span>
+        <span className="v1-phase" data-voice={voiceMode} title={phase}><i aria-hidden="true" />{phase}</span>
         <button type="button" className="secondary v1-build" role="switch" aria-checked={buildMode} disabled={!connected}
           title="Bauen-Modus: Deine Eingabe wird ein Bauauftrag für die Werkstatt (neue Fähigkeit für JARVIS oder eigenes Projekt)"
           onClick={() => { setBuildMode(value => !value); requestAnimationFrame(() => input.current?.focus()) }}>Bauen</button>
@@ -1526,17 +1707,27 @@ function App() {
           </section>
         </div>}
       <CommandSearch open={searchOpen} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => input.current?.focus()) }}
-        onPick={entry => navigate.current?.({ tab: entry.tab, section: entry.section })} />
-      <BootSequence connected={connected} />
+        onPick={entry => navigate.current?.({ tab: entry.tab, section: entry.section })} name={identity?.name || 'Solaris'}
+        onAsk={text => { setDraft(text); requestAnimationFrame(() => input.current?.focus()) }}
+        onWish={text => { send('wunsch_add', { text: text.length >= 6 ? text : 'Neue Funktion: ' + text }); setStudioNotice({ text: 'Auf die Wunschliste gesetzt. Unter System › Forge „Jetzt vorbereiten“ – Solaris baut und testet es, du gibst es frei.' }) }} />
+      <BootSequence connected={connected} ready={showAppearance} name={identity.name} reactorDesign={activeReactorDesign}
+        palette={palette} displayRef={setBootDisplay} painted={bootPainted} />
       {DESKTOP && voiceSettings && diagnostics && !['checking'].includes(diagnostics.phase) && (!voiceSettings.setup_completed || reopenSetup) && <VoiceOnboarding identity={identity} audioRoute={audioRoute} settings={voiceSettings}
-        calibration={calibration} sample={voiceSample} voice={voice} voiceError={voiceError} send={send} rotation={rotation} signals={signals} sound={sound} />}
+        calibration={calibration} sample={voiceSample} voice={voice} voiceError={voiceError} send={send} rotation={rotation} signals={signals}
+        sound={sound} reactorDesign={activeReactorDesign} />}
       {connected && identity.loaded && (namePicker || !identity.chosen) && <NamePicker identity={identity} send={send} first={!identity.chosen} onClose={() => setNamePicker(false)}
-        person={currentPerson?.anrede || currentPerson?.name || ''}
-        previewEye={value => {
-          eyePreview.current = value
-          signals.current.themeColor = value !== undefined ? value : toHex(themeColorOf(identity.logo, identity.farbe))
+        person={currentPerson?.anrede || currentPerson?.name || ''} reactorDesign={reactorDesign}
+        onSaveReactor={saveReactorDesign} onPreview={setDesignPreview} />}
+      {avatarDialog && <AvatarDialog identity={identity} palette={palette} onClose={() => setAvatarDialog(false)}
+        onSave={values => {
+          const sent = send('identity_set', values)
+          if (sent) setAvatarDialog(false)
+          return sent
         }} />}
-      {shutdown && <ShutdownConfirm status={shutdown} send={shutdownSend} rotation={rotation} signals={signals} sound={sound} />}
+      {reactorPicker && <ReactorDesignPicker value={reactorDesign} color={configuredColor} customColor={identity.akzentfarbe} onSave={saveReactorDesign} onClose={() => setReactorPicker(false)} />}
+      {shutdown && <ShutdownConfirm status={shutdown} send={shutdownSend} rotation={rotation} signals={signals}
+        sound={sound} reactorDesign={activeReactorDesign}
+        avatar={avatar.avatar_groesse !== 'aus' && <AssistantAvatar {...avatarProps} placement="ecke" />} />}
       {approval && <Approval key={approval.id} request={approval} decide={decide} voicePhase={approvalVoice}
         autonomousControl={autonomous && approval.label.startsWith('Autonomous Task · ') ? controlAutonomous : undefined} />}
     </main>

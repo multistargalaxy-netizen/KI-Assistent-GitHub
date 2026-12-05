@@ -1,6 +1,8 @@
+import WerkzeugPanel from './Werkzeuge.jsx'
+import { WZ_SECTIONS } from './wzSections.js'
 import React, { useEffect, useRef, useState } from 'react'
 
-export const STUDIO_SECTIONS = { modes: 'Einsatzmodus', mission: 'Missionsplaner', shortcuts: 'Kurzbefehle', presets: 'Persönlichkeiten', chats: 'Logbuch', files: 'Datenkapseln', knowledge: 'Wissensarchiv', images: 'Bildschmiede', schedule: 'Zeitplaner', translate: 'Sprachmatrix', camera: 'Kamera-Auge', draw: 'Holo-Skizze', tools: 'Systeme', model: 'Neuralkern', tune: 'Feinabstimmung', access: 'Zugänge' }
+export const STUDIO_SECTIONS = { modes: 'Einsatzmodus', mission: 'Missionsplaner', shortcuts: 'Kurzbefehle', presets: 'Persönlichkeiten', chats: 'Logbuch', files: 'Datenkapseln', knowledge: 'Wissensarchiv', images: 'Bildschmiede', schedule: 'Zeitplaner', translate: 'Sprachmatrix', camera: 'Kamera-Auge', draw: 'Holo-Skizze', tools: 'Systeme', model: 'Neuralkern', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
 
 const MEDIA_ACCEPT = '.png,.jpg,.jpeg,.webp,.bmp,.gif,.mp3,.wav,.m4a,.ogg,.flac,.aac,.wma,.opus,.mp4,.mkv,.webm,.mov,.avi,'
 const ACCEPT = MEDIA_ACCEPT + '.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.ini,.cfg,.toml,.log,.py,.js,.jsx,.ts,.tsx,.css,.scss,.java,.c,.h,.cpp,.hpp,.cs,.go,.rs,.php,.rb,.sh,.bat,.ps1,.sql,.kt,.swift,.lua,.r,.tex,.rtf,.srt,.vtt,.html,.htm,.pdf,.docx'
@@ -563,7 +565,7 @@ export function StudioStatus({ studio, onOpen }) {
   </button>
 }
 
-export default function StudioPanel({ section, studio, send, busy, notice, notify, draft, query, translation, active, mission, imageBusy, camera, onOpened }) {
+export default function StudioPanel({ section, studio, send, busy, notice, notify, draft, query, translation, active, mission, imageBusy, camera, onOpened, wz }) {
   if (!studio) return <section className="panel"><div className="panel-caption"><h2>Kommandozentrale</h2></div>
     <div className="module-body"><p className="studio-empty">Verbindung zum lokalen Backend wird aufgebaut …</p></div></section>
   return <section className="panel studio-panel" aria-label={STUDIO_SECTIONS[section]}>
@@ -588,6 +590,7 @@ export default function StudioPanel({ section, studio, send, busy, notice, notif
       {section === 'draw' && <Painter send={send} />}
       {section === 'tools' && <Tools studio={studio} send={send} />}
       {section === 'model' && <Models studio={studio} send={send} />}
+      {WZ_SECTIONS[section] && <WerkzeugPanel section={section} wz={wz} send={send} />}
     </div>
   </section>
 }

@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .core import MODES, STUDIO
 
+AVATAR_MENU = ("aussehen", "avatar", "gesicht aendern")
+
 # Menüname (klein, ohne Umlaute) -> (Tab, Abschnitt, Anzeigename)
 MENUS = [
     (("konsole", "assistent", "chat fenster", "startseite", "hauptseite", "cockpit"), ("hud", None, "Konsole")),
@@ -24,7 +26,7 @@ MENUS = [
     (("3d viewer", "3d", "viewer", "blueprint", "modellansicht"), ("blueprint", None, "3D-Viewer")),
     (("memory", "vault", "gedaechtnis", "erinnerungen", "dokumente", "dokumentenbibliothek", "tresor"),
      ("memory", None, "Memory & Vault")),
-    (("routinen", "routine", "kalender", "termine", "timer", "musik", "mediensteuerung", "aufgaben"),
+    (("routinen", "routine", "termine", "timer", "musik", "mediensteuerung", "aufgaben"),
      ("routines", None, "Routinen")),
     (("mcp", "mcp extensions", "erweiterungen", "extensions", "server"), ("mcp", None, "MCP Extensions")),
     (("security", "sicherheit", "voice lock", "stimmprobe", "stimmtraining", "personen", "anrede", "security und voice"),
@@ -33,25 +35,46 @@ MENUS = [
     (("arbeitsplatz", "notizbuch", "notizen", "notiz"), ("work", "notes", "Arbeitsplatz · Notizbuch")),
     (("prompt vorlagen", "vorlagen", "prompts"), ("work", "templates", "Arbeitsplatz · Prompt-Vorlagen")),
     (("chatverlauf", "letzte eingaben", "verlauf"), ("work", "history", "Arbeitsplatz · Chatverlauf")),
-    (("sprachmatrix", "uebersetzer", "uebersetzen", "uebersetzung", "translator"), ("studio", "translate", "Kreativlabor · Sprachmatrix")),
+    (("sprachmatrix", "uebersetzer", "uebersetzen", "uebersetzung", "translator"), ("studio", "translate", "Wissen · Sprachmatrix")),
     (("holo skizze", "holoskizze", "skizze", "zeichnen", "zeichenbrett", "malen", "malprogramm", "painter", "zeichnung"), ("studio", "draw", "Kreativlabor · Holo-Skizze")),
-    (("systeme", "werkzeuge", "werkzeugkasten", "plugins", "plugin", "faehigkeiten", "tools"), ("studio", "tools", "Systemkern · Systeme")),
-    (("neuralkern", "neural kern", "ki modell", "modell", "modelle", "sprachmodell", "gehirn"), ("studio", "model", "Systemkern · Neuralkern")),
-    (("missionsplaner", "mission", "missionen", "agenten", "agent planer", "planer"), ("studio", "mission", "Kommandozentrale · Missionsplaner")),
-    (("wissensarchiv", "wissen", "sammlungen", "sammlung", "indexe", "index", "archiv"), ("studio", "knowledge", "Systemkern · Wissensarchiv")),
+    (("systeme", "plugins", "plugin", "faehigkeiten", "tools"), ("studio", "tools", "Werkzeuge · Systeme")),
+    (("neuralkern", "neural kern", "ki modell", "modell", "modelle", "sprachmodell", "gehirn"), ("studio", "model", "System · Neuralkern")),
+    (("missionsplaner", "mission", "missionen", "agent planer", "planer"), ("studio", "mission", "Automatik · Missionsplaner")),
+    (("wissensarchiv", "wissen", "sammlungen", "sammlung", "indexe", "index", "archiv"), ("studio", "knowledge", "Wissen · Wissensarchiv")),
     (("bildschmiede", "bilder", "bild erzeugen", "bildgenerator", "galerie"), ("studio", "images", "Kreativlabor · Bildschmiede")),
-    (("zeitplaner", "zeitplan", "geplante aufgaben", "cron", "automatisierungen"), ("studio", "schedule", "Systemkern · Zeitplaner")),
+    (("zeitplaner", "zeitplan", "geplante aufgaben", "cron", "automatisierungen"), ("studio", "schedule", "Automatik · Zeitplaner")),
     (("feinabstimmung", "feineinstellungen", "antwortlaenge", "schriftgroesse"), ("studio", "tune", "Kommandozentrale · Feinabstimmung")),
-    (("zugaenge", "zugang", "api schluessel", "schluessel", "zugangsdaten", "passwoerter"), ("studio", "access", "Systemkern · Zugänge")),
+    (("zugaenge", "zugang", "api schluessel", "schluessel", "zugangsdaten", "passwoerter"), ("studio", "access", "Verbindungen · Zugänge")),
     (("kamera auge", "kamera", "webcam", "foto"), ("studio", "camera", "Kreativlabor · Kamera-Auge")),
-    (("kurzbefehle", "kurzbefehl", "makros", "makro", "befehlsketten"), ("studio", "shortcuts", "Kommandozentrale · Kurzbefehle")),
-    (("verbrauch", "tokens", "kosten"), ("studio", "model", "Systemkern · Neuralkern (Verbrauch)")),
+    (("kurzbefehle", "kurzbefehl", "makros", "makro", "befehlsketten"), ("studio", "shortcuts", "Automatik · Kurzbefehle")),
+    (("verbrauch", "tokens", "kosten"), ("studio", "model", "System · Neuralkern (Verbrauch)")),
     (("kreativlabor", "kreativ labor", "labor"), ("studio", "images", "Kreativlabor")),
-    (("systemkern", "system kern"), ("studio", "knowledge", "Systemkern")),
+    (("systemkern", "system kern"), ("studio", "model", "System · Systemkern")),
+    (("automatik", "automatisierung", "automation"), ("studio", "smarthome", "Automatik")),
+    (("verbindungen", "verbindung"), ("studio", "dienste", "Verbindungen")),
+    (("werkzeuge", "werkzeugkasten", "dateimanager", "datei manager", "explorer", "dateien", "ordner ansicht"), ("studio", "dateien", "Werkzeuge · Dateimanager")),
+    (("texteditor", "text editor", "editor", "notepad"), ("studio", "editor", "Werkzeuge · Texteditor")),
+    (("terminal", "powershell", "python konsole", "eingabeaufforderung", "sandkasten"), ("studio", "terminal", "Werkzeuge · Terminal & Python")),
+    (("browser", "webbrowser", "internet browser", "lesemodus"), ("studio", "browser", "Werkzeuge · Webbrowser")),
+    (("canvas", "html canvas", "html"), ("studio", "canvas", "Werkzeuge · HTML-Canvas")),
+    (("mediaplayer", "media player", "player", "videoplayer", "musikplayer"), ("studio", "player", "Werkzeuge · Mediaplayer")),
+    (("transkribierer", "transkription", "transkribieren", "abschreiben"), ("studio", "transkript", "Werkzeuge · Transkribierer")),
+    (("kalender", "tagesnotizen", "kalendernotizen"), ("studio", "kalender", "Werkzeuge · Kalender")),
+    (("smart home", "smarthome", "lampen", "lampe", "licht", "lichter", "beleuchtung", "steckdosen", "szenen", "hue", "home assistant",
+      "shelly", "geraete steuern", "haussteuerung"), ("studio", "smarthome", "Automatik · Smart Home")),
+    (("agenten", "agenten baukasten", "agentenbaukasten", "agent baukasten", "eigene agenten"), ("studio", "agenten", "Automatik · Agenten-Baukasten")),
+    (("api befehle", "apis", "api", "schnittstellen"), ("studio", "apis", "Verbindungen · API-Befehle")),
+    (("online dienste", "onlinedienste", "dienste", "konten", "google", "gmail", "facebook", "bitbucket"), ("studio", "dienste", "Verbindungen · Online-Dienste")),
+    (("bedeutungssuche", "bedeutungs suche", "semantische suche"), ("studio", "bedeutung", "Wissen · Bedeutungs-Suche")),
+    (("profile", "profil", "profilwechsel"), ("studio", "profile", "System · Profile")),
+    (("gespraechsordner", "ordner", "chat ordner"), ("studio", "ordner", "Gespräch · Gesprächsordner")),
+    (("sicherung", "backup", "datensicherung", "wiederherstellen"), ("studio", "sicherung", "System · Sicherung")),
+    (("papierkorb", "geloeschtes", "geloeschte sachen", "wiederherstellen papierkorb", "muelleimer"), ("studio", "papierkorb", "System · Papierkorb")),
+    (("oberflaechensprache", "sprache der oberflaeche", "menuesprache", "ui sprache"), ("studio", "sprache", "System · Oberflächensprache")),
     (("einstellungen", "settings", "ki anbieter", "anbieter"), ("settings", "model", "Einstellungen · KI-Modell")),
     (("stimme und audio", "audio", "stimme", "lautsprecher", "mikrofon", "ton", "sprache"),
      ("settings", "audio", "Einstellungen · Stimme & Audio")),
-    (("oberflaeche", "oberflaeche und module", "groesse", "design", "skin", "aussehen", "module"),
+    (("oberflaeche", "oberflaeche und module", "groesse", "design", "skin", "gesicht", "auge", "module", *AVATAR_MENU),
      ("settings", "appearance", "Einstellungen · Oberfläche & Module")),
 ]
 
@@ -123,6 +146,7 @@ def find_preset(target):
 LEAD = r"^(?:(?:hey|hallo|ok|okay)\s+)?(?:jarvis|computer)?[\s,]*(?:bitte\s+|kannst\s+du\s+(?:mir\s+)?|mach\s+mal\s+)?"
 OPEN = re.compile(LEAD + r"(?:oeffne|oeffnen|zeig(?:e)?(?:\s+mir)?|geh(?:e)?\s+(?:zu|in|auf|ins)|(?:wechsle|wechsel|wechseln)\s+(?:zu|in|ins|auf)|"
                   r"spring(?:e)?\s+(?:zu|in|ins)|mach(?:e)?)\s+(?P<target>.+?)(?:\s+(?:auf|an))?(?:\s+bitte)?[\s.!?]*$")
+OPEN_AVATAR = re.compile(LEAD + r"(?P<target>" + "|".join(AVATAR_MENU) + r")[\s.!?]*$")
 MODE = re.compile(LEAD + r"(?:(?:wechsle|wechsel|wechseln|schalte?|geh(?:e)?|stell(?:e)?)\s+(?:in|auf|zu|um\s+auf)\s+(?:den\s+)?"
                   r"(?P<a>.+?)[\s-]*modus|(?:aktiviere|starte|nimm|verwende)\s+(?:den\s+)?(?P<b>.+?)[\s-]*modus|"
                   r"modus\s+(?P<c>.+?))(?:\s+(?:um|an|ein))?(?:\s+bitte)?[\s.!?]*$")
@@ -212,7 +236,7 @@ def route(prompt):
         target = (match.group("name") or match.group("role") or "").strip()
         if match.group("name") or find_preset(target):
             return {"action": "set_preset", "target": target}
-    if match := OPEN.match(text):
+    if match := OPEN.match(text) or OPEN_AVATAR.match(text):
         target = match.group("target")
         # "mach das Licht an" o. ä. ist kein Menü: nur bekannte Menüs zählen.
         if find_menu(target):

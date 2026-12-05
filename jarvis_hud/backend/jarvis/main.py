@@ -8,6 +8,7 @@ import sys
 import time
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
+from html import escape
 from pathlib import Path
 from threading import Event
 from uuid import uuid4
@@ -23,7 +24,7 @@ from assistant.schemas import Agenda, Briefing, Mail, Media, Timer
 from assistant.service import BRIEFING, ROUTINE, AssistantService, quick_timer, timer_correction
 from core import startup_diagnostics
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from llm.brain_router import BrainRouter, BrainUnavailable, LABELS as BRAIN_LABELS, LOCAL_MODEL, OLLAMA_URL, public_text, voice_switch
 from llm.local_models import model_states
@@ -56,6 +57,7 @@ from vision.service import FindAndClick, VisionArgs, VisionEngine, VisionSession
 from voice.service import SHUTDOWN_PHRASE, VoiceService
 from voice.service import INTERRUPT_PHRASE
 from voice.people import OWNER, personal_text, address_of
+import avatar_image
 import identitaet as IDENTITAET
 import startdateien as STARTDATEIEN
 from voice import sample as voice_sample
@@ -78,6 +80,12 @@ PLUGIN_SCHEMAS = [
     for name, (model, description) in PLUGINS.items()
 ]
 STUDIO.tool_catalog = [(schema["function"]["name"], schema["function"]["description"]) for schema in SCHEMAS + PLUGIN_SCHEMAS]
+try:
+    import werkzeuge as _werkzeuge
+
+    _werkzeuge.einrichten()
+except Exception:  # die neuen Bereiche dürfen den Start nie verhindern
+    logging.getLogger(__name__).exception("Werkzeuge konnten nicht eingerichtet werden")
 SCHEDULER_TASK = None
 LERN_TASK = None
 LAST_ACTIVITY = time.monotonic()
@@ -647,7 +655,7 @@ async def local_headers(request, call_next):
     response = await call_next(request)
     response.headers.setdefault("Content-Security-Policy", (
         f"default-src 'self'; connect-src 'self' ws://localhost:{HUD_PORT} ws://127.0.0.1:{HUD_PORT}; "
-        "script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; style-src 'self' 'unsafe-inline'; "
         "frame-ancestors 'none'; base-uri 'none'"
     ))
     response.headers["Permissions-Policy"] = "camera=(self), microphone=()"
@@ -682,6 +690,43 @@ def local_origin(request: Request):
     return origin is None or origin in ORIGINS
 
 
+@app.get("/api/identity/avatar")
+async def get_avatar_image(request: Request):
+    if not local_origin(request):
+        return PlainTextResponse("Zugriff verweigert.", status_code=403)
+    try:
+        image, media_type = await asyncio.to_thread(avatar_image.read)
+    except FileNotFoundError:
+        return PlainTextResponse("Kein Avatarbild vorhanden.", status_code=404)
+    return Response(image, media_type=media_type, headers={
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+        "Cross-Origin-Resource-Policy": "same-origin",
+    })
+
+
+@app.put("/api/identity/avatar")
+async def put_avatar_image(request: Request):
+    if not local_origin(request):
+        return JSONResponse({"error": "Zugriff verweigert."}, status_code=403)
+    data = bytearray()
+    try:
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > avatar_image.MAX_BYTES:
+                return JSONResponse({"error": avatar_image.ERROR}, status_code=413)
+            data.extend(chunk)
+        await asyncio.to_thread(avatar_image.save, bytes(data), request.headers.get("content-type", ""))
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    except OSError:
+        return JSONResponse({"error": "Das Bild konnte nicht gespeichert werden."}, status_code=500)
+    return Response(status_code=204)
+
+
+def identity_state():
+    return {**IDENTITAET.state(), "avatar_bild": avatar_image.revision()}
+
+
 async def refresh_voice_settings(application, error=None):
     voice = application.state.voice
     for session in tuple(getattr(application.state.everyday, "sessions", ())):
@@ -706,6 +751,29 @@ async def studio_image(name: str, request: Request):
     except ValueError:
         return PlainTextResponse("Nicht gefunden", status_code=404)
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/wz/datei/{schluessel}/{name}")
+async def wz_datei(schluessel: str, name: str, request: Request):
+    """Dateien aus dem Dateimanager in Solaris anzeigen/abspielen (nur nach Freigabe in der Oberfläche)."""
+    from werkzeuge import datei_fuer
+
+    pfad = datei_fuer(schluessel)
+    if not pfad or not local_origin(request):
+        return PlainTextResponse("Nicht gefunden", status_code=404)
+    return FileResponse(pfad, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/wz/canvas/{schluessel}")
+async def wz_canvas(schluessel: str):
+    from werkzeuge import CANVAS_POLICY, canvas_fuer
+
+    code = canvas_fuer(schluessel)
+    if code is None:
+        return PlainTextResponse("Nicht gefunden", status_code=404)
+    from fastapi.responses import HTMLResponse
+
+    return HTMLResponse(code, headers={"Content-Security-Policy": CANVAS_POLICY, "Cache-Control": "no-store"})
 
 
 @app.get("/api/voice/sample")
@@ -770,11 +838,14 @@ async def voice_sample_finish(upload_id: str, request: Request):
 
 @app.get("/")
 async def hud():
-    if (DIST / "index.html").is_file():
-        return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-store"})
-    from fastapi.responses import PlainTextResponse
-
-    return PlainTextResponse("HUD fehlt. Im Ordner frontend npm run build ausführen.", status_code=503)
+    try:
+        index = await asyncio.to_thread((DIST / "index.html").read_text, encoding="utf-8")
+    except FileNotFoundError:
+        return PlainTextResponse("HUD fehlt. Im Ordner frontend npm run build ausführen.", status_code=503)
+    appearance = {key: value for key, value in identity_state().items() if key != "suggestions"}
+    payload = escape(json.dumps(appearance, ensure_ascii=False))
+    index = index.replace('data-startup-identity=""', f'data-startup-identity="{payload}"', 1)
+    return HTMLResponse(index, headers={"Cache-Control": "no-store"})
 
 
 class HudAssets(StaticFiles):
@@ -1333,6 +1404,16 @@ class Session:
             elif kind == "studio_delete":
                 ident = str(message.get("conversation"))
                 current = STUDIO.conversation == ident
+                try:  # vorher in den Papierkorb von Solaris legen, damit man es zurückholen kann
+                    from werkzeuge.speicher import in_papierkorb
+
+                    info = next((item for item in STUDIO.conversations.listing("") if item["id"] == ident), {})
+                    verlauf = await asyncio.to_thread(STUDIO.conversations.messages, ident, 2000)
+                    in_papierkorb("gespraech", info.get("title") or "Gespräch",
+                                  {"titel": info.get("title") or "Gespräch", "modus": info.get("mode") or "chat",
+                                   "nachrichten": [{"role": item["role"], "text": item["text"]} for item in verlauf]})
+                except Exception:
+                    LOGGER.exception("Gespräch konnte nicht in den Papierkorb gelegt werden")
                 await asyncio.to_thread(STUDIO.delete_conversation, ident)
                 if current:
                     self.turns.clear()
@@ -1396,6 +1477,10 @@ class Session:
             elif kind == "studio_collection_select":
                 STUDIO.set_collection(str(message.get("collection") or ""))
             elif kind == "studio_collection_delete":
+                with suppress(Exception):
+                    from werkzeuge.speicher import wissen_merken
+
+                    await asyncio.to_thread(wissen_merken, KNOWLEDGE, str(message.get("collection")))
                 await asyncio.to_thread(KNOWLEDGE.delete, str(message.get("collection")))
                 STUDIO.set_collection(None)
             elif kind == "studio_knowledge_upload":
@@ -1413,6 +1498,10 @@ class Session:
                 added, skipped = await asyncio.to_thread(KNOWLEDGE.add_folder, STUDIO.collection, message.get("folder"))
                 await self.send("studio_notice", text=f"{added} Dateien aufgenommen" + (f", {skipped} übersprungen." if skipped else "."))
             elif kind == "studio_knowledge_remove":
+                with suppress(Exception):
+                    from werkzeuge.speicher import wissen_merken
+
+                    await asyncio.to_thread(wissen_merken, KNOWLEDGE, None, str(message.get("document")))
                 await asyncio.to_thread(KNOWLEDGE.remove_document, str(message.get("document")))
             elif kind == "studio_schedule_create":
                 item = await asyncio.to_thread(SCHEDULER.create, message.get("prompt"), message.get("at") or None,
@@ -1466,7 +1555,7 @@ class Session:
                 return
             elif kind == "studio_upload_finish":
                 name, path = UPLOADS.finish(str(message.get("ident")))
-                target = "knowledge" if message.get("target") == "knowledge" else "attach"
+                target = message.get("target") if message.get("target") in {"knowledge", "transcribe"} else "attach"
                 if target == "knowledge" and not STUDIO.collection:
                     path.unlink(missing_ok=True)
                     raise ValueError("Bitte zuerst eine Sammlung wählen oder anlegen.")
@@ -1490,6 +1579,9 @@ class Session:
                         text = await asyncio.to_thread(extract_text, name, path.read_bytes())
                 finally:
                     path.unlink(missing_ok=True)
+                if target == "transcribe":
+                    await self.send("wz", bereich="transkript", name=name, text=text)
+                    return
                 if target == "knowledge":
                     parts = await asyncio.to_thread(KNOWLEDGE.add_text, STUDIO.collection, name, text, note or "Upload")
                     await self.send("studio_notice", text=f"„{name}“ ins Wissensarchiv aufgenommen ({parts} Abschnitte).")
@@ -2339,7 +2431,7 @@ class Session:
                 await self.send("lernen_state", **await asyncio.to_thread(LERNEN.state))
                 await send_fehler_state(self)
                 await self.send("sleep_state", active=bool(getattr(self.voice, "sleeping", False)))
-            await self.send("identity_state", person=self.selected_person, **IDENTITAET.state())
+            await self.send("identity_state", person=self.selected_person, **identity_state())
             if not STARTDATEIEN_SYNCED:
                 asyncio.create_task(sync_startdateien(self))
                 if IDENTITAET.chosen() and self.desktop:
@@ -2358,6 +2450,12 @@ class Session:
                     continue
                 if isinstance(kind, str) and kind.startswith("studio_") and not self.remote:
                     await self.studio_action(kind, message)
+                    continue
+                if isinstance(kind, str) and kind.startswith("wz_") and not self.remote:
+                    import werkzeuge
+
+                    # Im Hintergrund: ein langsames Werkzeug blockiert nie das Gespräch oder die Oberfläche
+                    werkzeuge.im_hintergrund(self, message)
                     continue
                 if kind == "workspace_library":
                     if self.desktop:
@@ -2394,7 +2492,7 @@ class Session:
                 if kind == "person_select" and isinstance(message.get("person"), str):
                     if message["person"] in self.voice.security.people.profiles:
                         self.selected_person = message["person"]
-                    await self.send("identity_state", person=self.selected_person, **IDENTITAET.state())
+                    await self.send("identity_state", person=self.selected_person, **identity_state())
                     continue
                 if kind == "identity_preview":
                     candidate = IDENTITAET.check(message.get("name"))
@@ -2405,14 +2503,26 @@ class Session:
                         await self.send("studio_notice", text="Dieser Name geht leider nicht. Bitte 2 bis 24 Buchstaben, kein Alltagswort.", error=True)
                     continue
                 if kind == "identity_set":
+                    avatar_updates = {key: message[key] for key in IDENTITAET.APPEARANCE_FIELDS if key in message}
                     try:
-                        value = await asyncio.to_thread(IDENTITAET.set_name, message.get("name"), message.get("logo"), message.get("farbe"), message.get("hintergrund"))
-                        await self.send("studio_notice", text=f"Ab jetzt heiße ich {value}.")
-                        asyncio.create_task(sync_startdateien(self, value))
-                        asyncio.create_task(render_onboarding(value))
+                        if avatar_updates.get("avatar") == "eigenes_bild" and not avatar_image.revision():
+                            raise ValueError("Bitte zuerst ein Bild auswählen.")
+                        if "name" not in message and avatar_updates:
+                            await asyncio.to_thread(IDENTITAET.set_avatar, avatar_updates)
+                            await self.send("studio_notice", text="Aussehen gespeichert.")
+                        else:
+                            value = await asyncio.to_thread(
+                                IDENTITAET.set_name, message.get("name"), message.get("logo"), message.get("farbe"),
+                                message.get("hintergrund"), avatar_updates,
+                            )
+                            await self.send("studio_notice", text=f"Ab jetzt heiße ich {value}.")
+                            asyncio.create_task(sync_startdateien(self, value))
+                            asyncio.create_task(render_onboarding(value))
                     except ValueError as error:
                         await self.send("studio_notice", text=str(error), error=True)
-                    await self.send("identity_state", person=self.selected_person, **IDENTITAET.state())
+                    except OSError:
+                        await self.send("studio_notice", text="Die Einstellungen konnten nicht gespeichert werden.", error=True)
+                    await self.send("identity_state", person=self.selected_person, **identity_state())
                     continue
                 if kind == "sleep_set" and type(message.get("active")) is bool:
                     log = self.voice.set_sleep(message["active"])

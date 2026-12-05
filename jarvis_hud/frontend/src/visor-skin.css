@@ -2,15 +2,14 @@
   --visor-edge: #2884b7;
   --visor-bright: #78dbff;
   --visor-ink: #050e19;
-  --voice-accent: #65d8ff;
+  --voice-accent: var(--theme-accent, #65d8ff);
+  --voice-highlight: var(--voice-accent);
   --hud-face: "Bahnschrift SemiCondensed", Bahnschrift, "Segoe UI", sans-serif;
   --hud-cut: polygon(0 11px,11px 0,calc(100% - 13px) 0,100% 13px,100% calc(100% - 11px),calc(100% - 11px) 100%,12px 100%,0 calc(100% - 12px));
   --key-cut: polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
   font-family: var(--hud-face);
 }
-.flight-deck[data-voice=input] { --voice-accent: #52f4d0; }
-.flight-deck[data-voice=output] { --voice-accent: #dfabff; }
-.flight-deck[data-alarm] { --visor-edge: #a54b42; --visor-bright: #ffa174; --voice-accent: #ff8863; }
+.flight-deck[data-alarm] { --visor-edge: #a54b42; --visor-bright: #ffa174; }
 .flight-deck::before {
   background-image: linear-gradient(180deg,#010610b8,#010c180f 29%,#01142710 63%,#01070bbb), url('./cockpit-visor.png');
 }
@@ -113,7 +112,7 @@
 }
 .flight-deck .voice-wizard .forge-form { background: #02101a65; }
 .flight-deck .voice-wizard h2 { color: #afeaff; }
-.flight-deck .voice-wizard meter { accent-color: #43efce; }
+.flight-deck .voice-wizard meter { accent-color: var(--voice-accent); }
 .flight-deck .voice-wizard select, .flight-deck .composer form {
   border-radius: 0;
   border-color: #3383ad99;
