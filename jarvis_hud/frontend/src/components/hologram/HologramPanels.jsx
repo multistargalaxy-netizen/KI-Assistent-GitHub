@@ -54,8 +54,8 @@ export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy,
         <i key={modulePulse[key]} data-pulse={modulePulse[key] != null} aria-hidden="true" />{title}
       </button>)}
       {resume && <button type="button" className="module-node module-resume" onClick={resume.open}
-        title={`Zuletzt geöffnet: ${resume.area} › ${resume.label} – hier weitermachen`}>
-        <span aria-hidden="true">↩</span><span className="module-resume-text">Weiter: {resume.label}</span>
+        title={`Zuletzt geöffnet: ${resume.area} › ${resume.label} – klicken zum Zurückkehren`}>
+        <span aria-hidden="true">↩</span><span className="module-resume-text">Zuletzt geöffnet: {resume.label}</span>
       </button>}
     </div>
     <div className="hologram-strip"><span>{description} / Klick · Kernfokus</span><strong aria-live="polite">{picked || (busy ? 'Verarbeitung' : 'Orbitsteuerung')}</strong></div>

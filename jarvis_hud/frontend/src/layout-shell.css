@@ -708,9 +708,9 @@
   border-color: #2f7ca899; background: #0a2740cc; color: #e2f8ff; font-weight: 700;
 }
 
-/* Ruhemodus: Knopf „Weiter: …“ neben Vision · Gedächtnis · Web */
-.module-dock:has(.module-resume) { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr); }
-.flight-deck .module-dock:has(.module-resume) { max-width: 600px; }
+/* Ruhemodus: Knopf „Zuletzt geöffnet: …“ neben Vision · Gedächtnis · Web */
+.module-dock:has(.module-resume) { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); }
+.flight-deck .module-dock:has(.module-resume) { max-width: 680px; }
 .module-node.module-resume { border-color: #e0a640b0 !important; color: #ffd38a !important; background: #3a2a0e88 !important; gap: .35rem; }
 .module-node.module-resume:hover { background: #5a3f12aa !important; color: #fff0cc !important; }
 .module-resume .module-resume-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
