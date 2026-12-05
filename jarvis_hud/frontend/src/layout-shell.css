@@ -505,3 +505,12 @@
 .language-chips button[aria-pressed="true"] { border-color: var(--accent, #4fd2ff); box-shadow: 0 0 8px var(--accent, #4fd2ff); }
 .language-active { opacity: .85; font-size: .85rem; }
 .setup-subtitle { margin: .6rem 0 .2rem; font-size: .95rem; letter-spacing: .08em; text-transform: uppercase; }
+
+/* Vorschaubilder der Hintergründe: das HUD-Knopfdesign darf sie nicht auf 8 px verkleinern */
+.flight-deck .name-background-list .name-background {
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  background-color: #05090e;
+}
+.flight-deck .name-background-list .name-background.city { background-image: url('./cockpit-visor.png') !important; }
