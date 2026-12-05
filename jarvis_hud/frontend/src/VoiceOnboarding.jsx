@@ -1,0 +1,223 @@
+import React, { useEffect, useRef, useState } from 'react'
+import HologramCanvas from './components/hologram/HologramCanvas.jsx'
+import { VoiceScope } from './DeckGraphics.jsx'
+import VoiceSettings, { VoiceChoices } from './VoiceSettings.jsx'
+import LanguagePicker from './Sprachen.jsx'
+import { PersonFields } from './PeopleSettings.jsx'
+import VoiceSample from './VoiceSample.jsx'
+
+export function Readout({ settings, send }) {
+  return <label className="voice-profile"><span>Antworten vorlesen</span>
+    <select value={settings?.readout ?? 'always'} disabled={!settings}
+      onChange={event => send('voice_readout', { mode: event.target.value })}>
+      <option value="always">Immer vorlesen</option><option value="voice">Nur bei Sprache</option><option value="silent">Lautlos</option>
+    </select>
+  </label>
+}
+
+export default function VoiceOnboarding({ audioRoute, settings, calibration, sample, voice, voiceError, send, rotation, signals, sound, identity = null }) {
+  const [step, setStep] = useState(0)
+  const owner = settings.people?.find(person => person.id === 'owner')
+  const [name, setName] = useState(owner?.name ?? '')
+  const [origin, setOrigin] = useState(owner?.origin ?? '')
+  const [anrede, setAnrede] = useState(owner?.anrede ?? '')
+  const [feedback, setFeedback] = useState('')
+  const [finishing, setFinishing] = useState(false)
+  const dialog = useRef(null)
+  const player = useRef(null)
+  const playback = useRef(0)
+  const audioMode = useRef('auto')
+  audioMode.current = audioRoute?.mode ?? 'auto'
+  const measured = useRef(settings.calibrated)
+  const recording = useRef(null)
+  const trackLevels = useRef({})
+  const playing = useRef(null)
+  const wizardSignals = useRef({})
+  recording.current = settings.calibrating ? calibration : sample?.phase === 'recording' ? sample : null
+
+  function stopClip() {
+    playback.current += 1
+    playing.current = null
+    player.current?.pause()
+    return window.pywebview?.api?.onboarding_sound?.('stop')?.catch(() => {})
+  }
+
+  async function playClip(clip) {
+    const stopping = stopClip()
+    const turn = playback.current
+    setFeedback('')
+    await stopping
+    if (turn !== playback.current) return
+    const playNative = window.pywebview?.api?.onboarding_sound
+    if (playNative) {
+      try {
+        if (await playNative(clip, audioMode.current)) {
+          if (turn === playback.current) playing.current = { clip, started: performance.now() }
+          return
+        }
+      } catch {
+        // Fall back to the WebView's Windows output if the native route is unavailable.
+      }
+    }
+    if (turn !== playback.current) return
+    const audio = new Audio('/assets/onboarding/' + clip + '.wav')
+    player.current = audio
+    try {
+      await audio.play()
+      if (turn === playback.current) playing.current = { clip, audio }
+    } catch {
+      if (turn === playback.current) setFeedback('Die Wiedergabe konnte nicht starten. Versuche es über „Begrüßung anhören“ oder wähle eine Stimme.')
+    }
+  }
+
+  useEffect(() => {
+    dialog.current?.showModal()
+    dialog.current?.querySelector('button[aria-pressed=true]')?.focus({ preventScroll: true })
+    if (window.pywebview?.api?.onboarding_sound) playClip('welcome')
+    else {
+      const timer = setTimeout(welcome, 1200)
+      window.addEventListener('pywebviewready', welcome, { once: true })
+      function welcome() {
+        clearTimeout(timer)
+        window.removeEventListener('pywebviewready', welcome)
+        if (!playback.current) playClip('welcome')
+      }
+      return () => {
+        clearTimeout(timer)
+        window.removeEventListener('pywebviewready', welcome)
+        stopClip()
+      }
+    }
+    return stopClip
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/assets/onboarding/levels.json', { signal: controller.signal }).then(response => response.json())
+      .then(data => { trackLevels.current = data }).catch(() => {})
+    let frame
+    const render = now => {
+      const current = playing.current
+      const seconds = current && (current.audio ? current.audio.currentTime : (now - current.started) / 1000)
+      const sample = current && !current.audio?.ended && trackLevels.current[current.clip]?.[Math.floor(seconds * 14)]
+      const mic = recording.current
+      wizardSignals.current = sample ? { ...signals.current, phase: 'speaking', level: sample[0], bands: sample[1] }
+        : mic ? { ...signals.current, phase: 'recording', level: mic.level, bands: [] } : signals.current
+      frame = requestAnimationFrame(render)
+    }
+    frame = requestAnimationFrame(render)
+    return () => { controller.abort(); cancelAnimationFrame(frame) }
+  }, [signals])
+
+  useEffect(() => {
+    if (settings.calibrated && !measured.current && step === 2) playClip('mic-ready')
+    measured.current = settings.calibrated
+  }, [settings.calibrated, step])
+
+  useEffect(() => {
+    if (!finishing) return
+    const timeout = setTimeout(() => {
+      setFinishing(false)
+      setFeedback('JARVIS hat den Abschluss noch nicht bestätigt. Bitte erneut versuchen.')
+    }, 7500)
+    return () => clearTimeout(timeout)
+  }, [finishing])
+
+  function submit(type, data = {}) {
+    setFeedback('')
+    if (send(type, data)) return true
+    setFeedback('Die Verbindung zu JARVIS ist unterbrochen. Versuche es nach dem Wiederverbinden erneut.')
+    return false
+  }
+
+  async function go(next) {
+    await stopClip()
+    if (step === 0 && next === 1 && (name !== (owner?.name ?? '') || origin !== (owner?.origin ?? '') || anrede !== (owner?.anrede ?? ''))) {
+      if (!submit('voice_person', { action: 'save', person: 'owner', name, origin, anrede })) return
+    }
+    if (settings.calibrating) submit('voice_calibrate_cancel')
+    setStep(next)
+  }
+
+  function finish() {
+    stopClip()
+    if (submit('voice_onboard_finish')) setFinishing(true)
+  }
+
+  return <dialog ref={dialog} className="panel voice-wizard onboarding-dialog" aria-labelledby="voice-wizard-title" onCancel={event => event.preventDefault()}>
+    <header className="panel-caption setup-caption"><span>Sprache einrichten</span><span className="bracket">Schritt {step + 1} / 4</span></header>
+    <div className="setup-content">
+    <div className="wizard-eye">
+      <HologramCanvas rotation={rotation} signals={wizardSignals} sound={sound} />
+      <VoiceScope signals={wizardSignals} phase={settings.calibrating ? 'Mikrofon' : 'Sprachassistent'} />
+    </div>
+    <div className="forge-form">
+      <h2 id="voice-wizard-title">{['Willkommen bei JARVIS', 'Stimme auswählen', 'Mikrofon kalibrieren', 'Stimme einlernen'][step]}</h2>
+      {step === 0 && <>
+        <PersonFields name={name} origin={origin} setName={setName} setOrigin={setOrigin} anrede={anrede} setAnrede={setAnrede} />
+        <h3 className="setup-subtitle">Sprachen</h3>
+        <LanguagePicker settings={settings} send={submit} />
+        <p>Deine Angaben bleiben im portablen JARVIS-Ordner.</p>
+        <button type="button" className="text-button replay-welcome" onClick={() => playClip('welcome')}>Begrüßung anhören</button>
+      </>}
+      {step === 1 && <>
+        <p>Wähle die Stimme für deine Antworten. JARVIS spielt beim Anklicken eine Hörprobe ab.</p>
+        <div className="voice-buttons">{[['uk', 'Film-Original (UK)'], ['de', 'Deutsch (Kerstin)'], ['clone', 'Custom Voice Clone']].map(([profile, label]) =>
+          <button key={profile} type="button" className="secondary" aria-pressed={settings.profile === profile} disabled={profile === 'clone' && !settings.clone_ready}
+            onClick={() => {
+              if (profile === 'clone') {
+                stopClip()
+                submit('voice_preview', { profile })
+              } else {
+                submit('voice_profile', { profile })
+                playClip('preview-' + profile)
+              }
+            }}>{label}</button>)}</div>
+        <VoiceChoices settings={settings} send={submit} />
+        <VoiceSample settings={settings} live={sample} send={submit} />
+        <button type="button" className="text-button replay-welcome" onClick={() => playClip('welcome')}>Begrüßung anhören</button>
+        <Readout settings={settings} send={submit} />
+      </>}
+      {step === 2 && <>
+        <p>Bleib während der vier Sekunden kurz still. JARVIS misst den Raumpegel über das Windows-Standardmikrofon.</p>
+        <label>Mikrofonpegel <meter min="0" max="1" value={settings.calibrating ? calibration?.level ?? 0 : 0} /></label>
+        <button type="button" className="secondary" disabled={settings.calibrating}
+          onClick={() => { stopClip(); submit('voice_calibrate') }}>
+          {settings.calibrating ? (calibration?.seconds ? 'Messung läuft · ' + calibration.seconds + ' s' : 'Mikrofon wird geöffnet …')
+            : settings.calibrated ? 'Erneut messen' : 'Messung starten'}
+        </button>
+        {settings.calibrated && !settings.calibrating && <span role="status">Mikrofon kalibriert</span>}
+      </>}
+      {step === 3 && <VoiceSettings settings={settings} voice={voice} send={submit} onboarding />}
+      {(feedback || voiceError || (step !== 3 && settings.error)) && <p role="alert">{feedback || settings.error || voiceError}</p>}
+      <div className="voice-buttons">
+        {step > 0 && <button type="button" className="secondary" disabled={finishing} onClick={() => go(step - 1)}>Zurück</button>}
+        {step < 3 && <button type="button" className="text-button" disabled={finishing} onClick={finish}>Später einrichten</button>}
+        <button type="button" className="secondary" disabled={finishing}
+          onClick={() => step === 3 ? finish() : go(step + 1)}>
+          {finishing ? 'Wird gespeichert …' : step === 3 ? 'Einrichtung abschließen' : step === 2 && !settings.calibrated ? 'Später kalibrieren' : 'Weiter'}
+        </button>
+      </div>
+    </div>
+    </div>
+  </dialog>
+}
+
+export function ShutdownConfirm({ status, send, rotation, signals, sound }) {
+  const dialog = useRef(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  const closing = status.phase === 'closing'
+  const cancel = () => send('shutdown_decision', { approved: false })
+  return <dialog ref={dialog} className="panel voice-wizard shutdown-dialog" aria-labelledby="shutdown-title" onCancel={event => { event.preventDefault(); if (!closing) cancel() }}>
+    <header className="panel-caption"><span>Systemsteuerung</span></header>
+    <div className="wizard-eye shutdown-eye"><HologramCanvas rotation={rotation} signals={signals} sound={sound} /></div>
+    <div className="forge-form">
+      <h2 id="shutdown-title">{closing ? 'JARVIS fährt herunter' : 'Möchten Sie mich wirklich abschalten?'}</h2>
+      {status.phase === 'listening' && <p role="status">Mikrofon für zehn Sekunden offen. Sage „Ja“ oder „Nein“.</p>}
+      {!closing && <div className="voice-buttons">
+        <button type="button" className="secondary" autoFocus onClick={cancel}>Abbrechen / Im Hintergrund weiterlaufen</button>
+        <button type="button" className="secondary shutdown-button" onClick={() => send('shutdown_decision', { approved: true })}>Ja, abschalten</button>
+      </div>}
+    </div>
+  </dialog>
+}

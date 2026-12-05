@@ -1,0 +1,43 @@
+.audio-route { position: relative; flex: 0 0 auto; align-self: center; }
+.audio-route-badge { cursor: pointer; user-select: none; list-style: none; display: flex; align-items: center; gap: .45rem; }
+.audio-route-badge::-webkit-details-marker { display: none; }
+.audio-route-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + .55rem);
+  right: 0;
+  width: min(17rem, 85vw);
+  padding: .8rem;
+  background: #05131e;
+  overflow-wrap: anywhere;
+}
+.audio-settings label { display: grid; gap: .35rem; }
+.audio-settings select { width: 100%; }
+.audio-settings dl { display: grid; gap: .15rem; margin: .65rem 0 0; }
+.audio-settings dt { color: var(--muted); font-size: .75rem; }
+.audio-settings dd { margin: 0 0 .4rem; }
+.audio-settings p { margin: .4rem 0 0; }
+
+@media (max-width: 700px) {
+  .audio-route-menu { left: 0; right: auto; }
+}
+
+/* Custom Voice Clone (XTTS-v2) */
+.voice-sample { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, #6a9cbb40); }
+.voice-sample h3 { margin: 0; font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold, #d8b45a); }
+.voice-sample p { margin: 0; }
+.voice-sample-live { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--cyan, #7fe3ff); border-radius: 4px; background: #0b151d99; }
+.voice-sample-live blockquote { margin: 0; color: var(--cyan, #7fe3ff); font-size: 1rem; line-height: 1.45; }
+.voice-sample-live meter { width: 100%; height: 10px; }
+.voice-sample-delete { color: #ff7468 !important; border-color: #ff746888 !important; }
+.voice-sample-delete:not(:disabled):hover { background: #ff74681f !important; }
+
+.approval-voice { color: var(--cyan, #7fe3ff); font-weight: 600; margin: 4px 0; }
+
+/* Selbstlernen im Ruhemodus: Auge blinkt kräftig */
+.app-eye[data-learning] .eye-outline { animation: eye-learn 1.2s ease-in-out infinite; }
+.app-eye[data-learning] .eye-iris { animation: eye-learn-iris 1.2s ease-in-out infinite; }
+.app-eye[data-learning] .eye-phase { color: var(--gold, #e5a93c); }
+@keyframes eye-learn { 0%, 100% { box-shadow: 0 0 6px #50e8ed55; border-color: #83d8df; } 50% { box-shadow: 0 0 26px #ffd27acc, 0 0 44px #50e8ed99; border-color: #ffd27a; } }
+@keyframes eye-learn-iris { 0%, 100% { transform: scale(1); opacity: .75; } 45% { transform: scale(1.32); opacity: 1; } 55% { transform: scale(.55); opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .app-eye[data-learning] .eye-outline, .app-eye[data-learning] .eye-iris { animation-duration: 3s; } }

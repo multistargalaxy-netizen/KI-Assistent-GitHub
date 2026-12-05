@@ -1,0 +1,45 @@
+fastapi>=0.115,<1
+pydantic>=2.10,<3
+uvicorn[standard]>=0.34,<1
+openai>=1.68,<3
+httpx>=0.28,<1
+psutil>=6,<8
+pywinauto==0.6.9
+pywin32>=306,<400
+comtypes>=1.4,<2
+PyAutoGUI==0.9.54
+Pillow>=11.2.1,<13
+pycaw==20251023
+openwakeword==0.6.0
+sounddevice>=0.5.1,<0.6
+numpy>=1.26,<3
+scipy>=1.11,<2
+faster-whisper>=1.2,<2
+ctranslate2>=4.5,<5
+piper-tts==1.4.2
+faiss-cpu>=1.13,<2
+pypdf>=6,<7
+python-docx>=1.2,<2
+ddgs>=9,<10
+beautifulsoup4>=4.13,<5
+playwright>=1.52,<2
+APScheduler>=3.11,<4
+python-dotenv>=1,<2
+tzdata>=2025.1
+winrt-Windows.Media.Control
+winrt-Windows.Foundation.Collections
+pywebview>=6,<7
+pystray==0.19.5
+mcp>=1.30,<2
+jsonschema>=4.23,<5
+referencing>=0.35,<1
+python-telegram-bot>=22,<23
+av>=12,<20
+pocketsphinx==5.0.4
+kokoro-onnx>=0.6.1,<0.7
+
+# ECAPA und XTTS optional: backend/voice/requirements-models.txt nach CUDA-PyTorch installieren.
+
+# 3D-HUD und Hand-Tracking laufen mit Three.js und MediaPipe WASM im Frontend.
+# Die Pegel- und Pausensteuerung nutzt die bestehende SoundDevice-Anbindung.
+websockets>=15,<18

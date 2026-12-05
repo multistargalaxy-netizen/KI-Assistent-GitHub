@@ -1,0 +1,38 @@
+import os
+from hashlib import sha256
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+ROOT = Path(__file__).resolve().parents[1]
+INSTALLATION = sha256(os.path.normcase(str(ROOT)).encode()).hexdigest()[:16]
+EDITION_ROOT = ROOT.parent
+HUD_PORT = int(os.environ.get("JARVIS_EDITION_HUD_PORT", "8766"))
+OLLAMA_PORT = int(os.environ.get("JARVIS_OLLAMA_PORT", "11434"))
+OLLAMA_ORIGIN = f"http://127.0.0.1:{OLLAMA_PORT}"
+
+
+def configure():
+    return {**{key: value for key, value in dotenv_values(ROOT / ".env").items() if value is not None}, **os.environ}
+
+
+def model_directory():
+    return EDITION_ROOT / "OllamaModels"
+
+
+def portable_environment():
+    runtime = ROOT / ".runtime"
+    paths = [location for location in (ROOT / "Node", ROOT / "Git/cmd") if location.is_dir()]
+    if paths:
+        os.environ["PATH"] = os.pathsep.join([*(str(location) for location in paths), os.environ.get("PATH", "")])
+    options = {
+        "TEMP": "temp",
+        "TMP": "temp",
+        "npm_config_cache": "npm-cache",
+        "HF_HOME": "model-cache",
+        "TORCH_HOME": "torch-cache",
+    }
+    for key, name in options.items():
+        location = runtime / name
+        location.mkdir(parents=True, exist_ok=True)
+        os.environ[key] = str(location)

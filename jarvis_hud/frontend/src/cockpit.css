@@ -1,0 +1,365 @@
+:root {
+  --cockpit-blue: #5392ff;
+  --cockpit-aqua: #42f2ff;
+  --cockpit-gold: #ffba68;
+  --cockpit-ink: #05070a;
+  color: #e6f4ff;
+  background: var(--cockpit-ink);
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 60% 19%, #092444, transparent 56%),
+    radial-gradient(ellipse at 12% 68%, #031c2b, transparent 44%),
+    radial-gradient(ellipse at 100% 32%, #23180f, transparent 36%), var(--cockpit-ink);
+}
+
+body::before {
+  background-image:
+    linear-gradient(90deg, #39a7d416 1px, transparent 1px),
+    linear-gradient(#39a7d412 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse at 62% 25%, #000 4%, #0006 54%, transparent 92%);
+}
+
+.shell {
+  --line: #35617c7f;
+  --cyan: var(--cockpit-aqua);
+  --gold: var(--cockpit-gold);
+  --muted: #9cb4c6;
+  --hud-corner: #5deeff;
+  --cockpit-surface: linear-gradient(155deg, #081f35ee, #050e19f5 62%, #091728df);
+}
+
+.window-bar {
+  height: 48px;
+  padding-right: 4px;
+  border-bottom-color: #3a78a08d;
+  background: linear-gradient(108deg, #071b2d, #060d18 49%, #091829);
+  box-shadow: 0 9px 22px #0005, inset 0 -1px #2bc8fb23;
+}
+.window-title { min-width: 0; gap: .65rem; }
+.window-title img { width: 25px; height: 25px; filter: drop-shadow(0 0 7px #58c8ff90); }
+.window-title span { white-space: nowrap; color: #e2fbff; font: 650 14px Bahnschrift, "Segoe UI", sans-serif; letter-spacing: .24em; }
+.window-buttons button { border-left: 1px solid #6abdd42b; }
+.window-buttons button:hover { background: #193553; }
+.workspace-status { color: #b6dce9; font: .67rem var(--mono); white-space: nowrap; }
+.workspace-status i[data-connected=true] { background: #78f7c5; box-shadow: 0 0 9px #3fffb584; }
+.startup-report { position: relative; top: auto; right: auto; margin: 0 .4rem; max-width: none; }
+.startup-report summary { background: #0a2335; border-color: #3a657b; white-space: nowrap; }
+.startup-report-body { position: absolute; z-index: 20; right: 0; top: calc(100% + .5rem); width: min(390px, 85vw); box-shadow: 0 12px 30px #0008; }
+.window-buttons .hud-standby { color: #b0dfff; }
+
+.workspace-main {
+  grid-template-columns: 154px minmax(0, 1fr);
+  min-height: calc(100dvh - 48px);
+}
+.workspace-sidebar {
+  top: 48px;
+  min-height: calc(100dvh - 48px);
+  background: linear-gradient(150deg, #081c2deb, #050b16ed 62%);
+  border-right-color: #397fa454;
+  box-shadow: inset -1px 0 #53def313;
+}
+.app-eye { padding-block: 21px 17px; }
+.eye-field::after {
+  content: "";
+  position: absolute;
+  inset: auto 18% 0;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid #33b8ff6a;
+  box-shadow: 0 0 12px #368afe9c, inset 0 0 6px #2ad6f033;
+  transform: perspective(35px) rotateX(47deg);
+}
+.eye-phase { color: #aedcf2; font-family: var(--mono); font-size: .64rem; }
+.hud-tabs { padding-inline: .62rem; gap: .37rem; }
+.hud-tabs button {
+  display: flex;
+  align-items: center;
+  min-height: 41px;
+  gap: .55rem;
+  padding: .5rem .55rem;
+  border-radius: 3px;
+  color: #bad1e2;
+  font-size: .74rem;
+}
+.hud-tabs button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: 1px solid #68cfff;
+  rotate: 45deg;
+  flex: 0 0 auto;
+}
+.hud-tabs button:hover { background: #123952bf; }
+.hud-tabs button[aria-selected=true] {
+  border-color: #4589b5b0;
+  background: linear-gradient(90deg, #123f67, #071a2cbb);
+  box-shadow: inset 2px 0 #69eaff, inset 0 0 14px #2aa7ff1e, 0 0 13px #2a9efa23;
+  color: #f0fbff;
+}
+.hud-tabs button[aria-selected=true]::before { background: #71efff; box-shadow: 0 0 9px #61e9ff; }
+
+.shell .topbar {
+  position: relative;
+  padding: 21px clamp(14px, 2vw, 29px) 19px;
+  margin: 0;
+  border-bottom: 1px solid #4f87b034;
+  background: linear-gradient(90deg, #081323d9, #0815236b);
+}
+.topbar h1 {
+  font: 630 clamp(1.38rem, 2.45vw, 2.55rem)/1 Bahnschrift, "Segoe UI", sans-serif;
+  letter-spacing: -.025em;
+  color: #e9f9ff;
+  white-space: nowrap;
+}
+.cockpit-header-tools { display: flex; align-items: center; justify-content: flex-end; gap: clamp(.55rem, 1.6vw, 1.4rem); min-width: 0; }
+.cockpit-clock {
+  display: grid;
+  padding: 0 .8rem 0 0;
+  border-right: 1px solid #5ecbf545;
+  white-space: nowrap;
+  font: .65rem/1.35 var(--mono);
+  color: #8db4cc;
+}
+.cockpit-clock time { font-size: 1.22rem; color: #caf4ff; text-shadow: 0 0 13px #70dcff79; }
+.header-controls { gap: .4rem; align-items: flex-start; }
+.header-controls .secondary, .header-controls summary {
+  border-radius: 4px;
+  border-color: #386981;
+  background: linear-gradient(180deg, #112a42, #09192a);
+  font-size: .7rem;
+}
+.header-controls .brain-header {
+  color: #a4efff;
+  font: 700 .63rem/1.35 var(--mono);
+  box-shadow: inset 0 0 10px #24baff14;
+}
+.voice-buttons kbd { color: #c1e6ff; border-color: #6a9cbb72; }
+.header-controls .voice-panel .voice-state { color: #a4c7df; }
+.workspace-menu { border-radius: 6px; background: #081b2bf2; border-color: #4a93b58c; }
+.workspace-main > [role=tabpanel] { padding-block-start: 16px; }
+.dashboard {
+  grid-template-columns: minmax(184px, .92fr) minmax(330px, 1.85fr) minmax(252px, 1.23fr);
+  gap: clamp(.7rem, 1.1vw, 1.12rem);
+  align-items: start;
+}
+.dashboard .instrument { grid-area: 1 / 1; align-content: start; gap: .9rem; }
+.dashboard .hologram-panel { grid-area: 1 / 2; }
+.dashboard .console { grid-area: 1 / 3; min-width: 0; min-height: 0; }
+
+.panel, .hologram-panel {
+  background: var(--cockpit-surface);
+  border-color: #386584b0;
+  border-radius: 5px;
+  box-shadow: 0 12px 34px #0006, inset 0 1px #90d9ff13;
+}
+.panel::after, .hologram-panel::after {
+  display: block;
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  inset: -1px;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, #63e3ff, #63e3ff20) top left / 28px 1px no-repeat,
+    linear-gradient(#63e3ff, #63e3ff26) top left / 1px 16px no-repeat,
+    linear-gradient(270deg, #548fff, #548fff20) bottom right / 28px 1px no-repeat,
+    linear-gradient(0deg, #548fff, #548fff26) bottom right / 1px 16px no-repeat;
+}
+.panel-caption {
+  min-height: 45px;
+  padding-inline: 12px;
+  color: #a5eaff;
+  border-bottom: 1px solid #2a557389;
+  background: repeating-linear-gradient(130deg, #6bb2fc09 0 1px, transparent 1px 7px),
+              linear-gradient(90deg, #0b2a46, #091b2b65 75%);
+  font: 720 .72rem/1.2 var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.panel-caption h2 { font: inherit; }
+.panel-caption .bracket { color: #b2d0e6; letter-spacing: .025em; font: .62rem var(--mono); }
+.telemetry .meter-grid { grid-template-columns: 1fr 1fr; gap: 7px; padding: 9px; }
+.meter {
+  --instrument-color: #5cdaff;
+  border: 1px solid #2b5570ae;
+  border-radius: 4px;
+  min-width: 0;
+  padding: 8px;
+  background: radial-gradient(ellipse at 82% 18%, #17436678, #091623 80%);
+}
+.meter.gold { --instrument-color: #ffb568; background: radial-gradient(ellipse at 94% 10%, #57361f62, #101722 81%); }
+.meter-top { align-items: center; }
+.meter-top span { font-size: .63rem; color: #c5e1f4; }
+.meter-top strong {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  font-size: .62rem;
+  color: #eefaff;
+  background: radial-gradient(circle, #071520 54%, transparent 59%),
+    conic-gradient(var(--instrument-color) var(--reading), #34536894 0);
+  text-shadow: 0 0 9px #c5eeff80;
+}
+.meter .track { height: 3px; margin-block: 6px 4px; background: #17314a; }
+.meter .track > div { background: linear-gradient(90deg, #197cff, #5af5ff); box-shadow: 0 0 7px #61deff82; }
+.meter.gold .track > div { background: linear-gradient(90deg, #d35e23, #ffc780); }
+.meter-trend { height: 14px; display: flex; align-items: end; gap: 1px; overflow: hidden; border-bottom: 1px solid #62a3bf3c; }
+.meter-trend i { flex: 1 1 0; max-width: 6px; height: var(--sample); background: linear-gradient(0deg, #0000, var(--instrument-color)); opacity: .8; }
+.meter-note { margin-top: 5px; font-size: .58rem; color: #a8c6dc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.optical-body { padding: .75rem; }
+.optical-controls { gap: .4rem; flex-wrap: wrap; }
+.optical-controls .secondary { font-size: .68rem; padding: .44rem .49rem; }
+
+.dashboard .hologram-panel {
+  border-color: #69c5eea0;
+  background: linear-gradient(140deg, #0a2941, #061220 62%, #20160e);
+  box-shadow: 0 14px 36px #0008, 0 0 31px #37b5ee20, inset 0 0 22px #4cdfff19;
+}
+.dashboard .hologram-panel::after {
+  background:
+    linear-gradient(90deg, #a5f8ff, #50cfff00) top left / 86px 2px no-repeat,
+    linear-gradient(#a5f8ff, #50cfff00) top left / 2px 55px no-repeat,
+    linear-gradient(270deg, #ffae62, #ffc27600) bottom right / 86px 2px no-repeat,
+    linear-gradient(0deg, #ffae62, #ffc27600) bottom right / 2px 55px no-repeat;
+}
+.dashboard .hologram-stage {
+  height: clamp(385px, 53vh, 590px);
+  border-radius: 4px 4px 0 0;
+  background:
+    radial-gradient(ellipse at 30% 48%, #086b8275, transparent 54%),
+    radial-gradient(ellipse at 77% 38%, #8b3e1a54, transparent 46%),
+    radial-gradient(ellipse at 66% 64%, #07355fbd, transparent 60%),
+    repeating-linear-gradient(0deg, #a4e7ff06 0 1px, transparent 1px 5px),
+    #031020;
+}
+.dashboard .hologram-stage::after { background: linear-gradient(180deg, #031020bb, transparent 26%, transparent 68%, #030c15ab); }
+.dashboard .hologram-canvas canvas { filter: drop-shadow(0 0 6px #62ebff6b) drop-shadow(0 0 18px #3c96ef4f); }
+.dashboard .hologram-reticle {
+  width: min(85%, 510px);
+  background: repeating-radial-gradient(circle, transparent 0 30px,#6fe9ff21 30px 31px,transparent 31px 43px);
+  mask-image: radial-gradient(closest-side, #0001, #000a 77%, #0000);
+}
+.dashboard .hologram-info { inset: 18px auto auto 18px; max-width: 70%; gap: 7px; }
+.dashboard .hologram-info h2 {
+  font: 700 clamp(1.35rem, 2.6vw, 2.72rem)/1 Bahnschrift, "Segoe UI", sans-serif;
+  color: #e7fbff;
+  letter-spacing: -.015em;
+  text-shadow: 0 0 17px #76eaff99;
+}
+.dashboard .hologram-kicker { display: flex; color: #a8efff; letter-spacing: .16em; font-size: .58rem; }
+.dashboard .hologram-rule { display: block; width: 38px; background: linear-gradient(90deg, #5af1ff, #ffb263); }
+.dashboard .hologram-strip { min-height: 27px; padding-inline: 9px; color: #a6c5dc; font-size: .6rem; }
+.dashboard .hologram-controls { bottom: 12px; right: 13px; gap: 4px; }
+.dashboard .hologram-controls .secondary { font-size: .68rem; }
+.dashboard .hologram-controls .text-button { font-size: .61rem; color: #cae7f2; }
+.projection-deck {
+  position: absolute;
+  left: -9%;
+  right: -9%;
+  bottom: -7%;
+  height: 45%;
+  overflow: hidden;
+  pointer-events: none;
+  transform: perspective(140px) rotateX(36deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(transparent, black 36%, black 70%, transparent);
+  background:
+    linear-gradient(90deg,#35bbf936 1px,transparent 1px) center / 39px 100%,
+    linear-gradient(#35bbf943 1px,transparent 1px) center / 100% 21px,
+    radial-gradient(ellipse,#0bbdff57,transparent 66%);
+}
+.projection-deck i { position: absolute; inset: 16% 26%; border: 1px solid #55efffba; box-shadow: 0 0 14px #33d6ff96; border-radius: 50%; }
+.projection-deck i:nth-child(2) { inset: 23% 33%; border-color: #9cecffe0; }
+.projection-deck i:nth-child(3) { inset: 30% 40%; border-color: #ffd190e0; box-shadow: 0 0 13px #fc9d4aae; }
+.module-dock { padding: .5rem .55rem; background: linear-gradient(90deg,#0b2238,#0a1a2a); }
+.module-node { border-radius: 4px; border-color: #396e8be0; font: .7rem var(--mono); color: #c4eaff; }
+.module-node:hover { background: #123452; }
+.shell .dashboard .console-log { height: clamp(265px, 44vh, 500px); min-height: 245px; }
+.dashboard .console .welcome { padding-inline: 13px; }
+.dashboard .console .welcome img { filter: drop-shadow(0 0 12px #61ceff85); }
+.dashboard .console .welcome h2 { font-family: Bahnschrift, "Segoe UI", sans-serif; font-size: clamp(1rem, 1.6vw, 1.45rem); }
+.console .composer { padding-inline: .7rem; }
+.composer form, .message { border-radius: 5px; }
+.composer form { background: #071526; border-color: #4c9ac384; }
+.composer .send { background: linear-gradient(100deg, #50d7ff, #a1eaff); color: #041625; border: 1px solid #9defff; box-shadow: 0 0 11px #4bdbff36; }
+.composer .send:enabled:hover { background: #c7f6ff; }
+.composer .shortcuts { gap: 5px; }
+.composer .shortcuts .secondary { font-size: .63rem; padding: 5px 6px; border-radius: 4px; }
+
+.voice-wizard { border-radius: 7px; border-color: #55b4d7; background: linear-gradient(150deg, #0c2a43, #06101e 56%, #16201d); }
+.wizard-eye {
+  background: radial-gradient(ellipse at 42% 42%, #12647b86, transparent 52%),
+    radial-gradient(ellipse at 70% 58%, #934c2855, transparent 47%), #051323;
+}
+.wizard-eye .hologram-canvas canvas { filter: drop-shadow(0 0 11px #5bbaff8f); }
+.shell[data-alarm] { --line: #a45a3d; --hud-corner: #ffaf7c; }
+.shell[data-alarm] .dashboard .hologram-stage, .shell[data-alarm] .shutdown-eye {
+  background: radial-gradient(ellipse at center, #71261884, #260d1b 57%, #080914 94%);
+}
+.shell[data-alarm] .hologram-info h2 { color: #fff3e8; text-shadow: 0 0 15px #f8765d; }
+.shell[data-alarm] .dashboard .hologram-canvas canvas { filter: drop-shadow(0 0 9px #ff563498); }
+
+@media (max-width: 1190px) and (min-width: 901px) {
+  .workspace-main { grid-template-columns: 134px minmax(0, 1fr); }
+  .dashboard { grid-template-columns: minmax(0, 1.3fr) minmax(235px, 1fr); }
+  .dashboard .hologram-panel { grid-area: 1 / 1; }
+  .dashboard .console { grid-area: 1 / 2; }
+  .dashboard .instrument { grid-area: 2 / 1 / auto / 3; grid-template-columns: 1fr 1fr; }
+  .telemetry .meter-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .cockpit-clock { display: none; }
+}
+@media (max-width: 900px) {
+  .workspace-main { grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto 1fr; }
+  .shell .topbar { grid-area: 1 / 1; flex-wrap: wrap; }
+  .workspace-sidebar { grid-area: 2 / 1; display: flex; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .app-eye { flex: 0 0 54px; padding: 0; align-content: center; }
+  .eye-field { transform: scale(.49); width: 50px; height: 43px; }
+  .eye-phase { display: none; }
+  .hud-tabs { flex: 1; min-width: 0; flex-direction: row; overflow-x: auto; }
+  .hud-tabs button { flex: 0 0 auto; }
+  .workspace-main > [role=tabpanel] { grid-area: 3 / 1; }
+  .dashboard { grid-template-columns: minmax(0,1.3fr) minmax(250px,1fr); }
+  .dashboard .hologram-panel { grid-area: 1 / 1; }
+  .dashboard .console { grid-area: 1 / 2; }
+  .dashboard .instrument { grid-area: 2 / 1 / auto / 3; grid-template-columns: 1fr 1fr; }
+  .dashboard .hologram-stage { height: clamp(325px, 52vw, 460px); }
+  .cockpit-clock { display: none; }
+}
+@media (max-width: 650px) {
+  .dashboard { display: flex; flex-direction: column; }
+  .dashboard .hologram-panel { order: -2; }
+  .dashboard .console { order: -1; }
+  .dashboard .instrument { grid-template-columns: minmax(0,1fr); }
+  .workspace-main > [role=tabpanel] { padding-inline: 12px; }
+  .cockpit-header-tools { width: 100%; }
+  .header-controls { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
+  .header-controls .voice-panel { order: 2; flex: 1 1 100%; }
+  .topbar h1 { white-space: normal; }
+  .window-title { padding-inline: .45rem; }
+  .window-title span { font-size: .72rem; }
+  .window-buttons button { width: 31px; }
+  .window-buttons .hud-standby { width: 34px; overflow: hidden; padding-inline: 7px; }
+  .startup-report { margin-inline: 2px; font-size: .55rem; }
+  .workspace-status { padding: 0 4px; font-size: .54rem; }
+  .startup-report summary { padding-inline: .3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meter .track > div, .hologram-signal i { transition: none; }
+}
+.shell[data-alarm] .window-bar { background: linear-gradient(90deg, #28101a, #392016 58%, #1b101b); border-bottom-color: #9c5847; }
+.shell[data-alarm] .dashboard .hologram-panel { border-color: #ff956b; box-shadow: 0 0 26px #f86c3b38; }
+@media (max-width: 650px) {
+  .header-controls .voice-panel .voice-buttons { gap: .3rem; }
+  .header-controls .voice-panel .voice-buttons .secondary { padding-inline: .44rem; }
+  .header-controls .voice-panel kbd { display: none; }
+}

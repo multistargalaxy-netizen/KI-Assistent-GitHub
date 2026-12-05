@@ -1,0 +1,82 @@
+.shell{--hud-display:Bahnschrift,"Segoe UI",sans-serif;--hud-corner:#6bdde8;--hud-deep:#050c13}
+.shell .brand-mark{background:radial-gradient(circle,#1e6879 0,#102b38 45%,#07151f 76%);border-color:#42838d;box-shadow:inset 0 0 16px #2cf3f133,0 0 20px #28cfe817;transform:rotate(45deg);width:35px;height:35px;margin:6px 9px}
+.shell .brand-mark span{transform:rotate(-45deg);text-shadow:0 0 13px var(--cyan)}
+.shell .topbar{padding-bottom:18px;margin-bottom:20px}
+.shell .brand h1{font-family:var(--hud-display);font-weight:600;letter-spacing:.24em}
+.hud-switches{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}
+.hud-switches button{display:inline-flex;align-items:center;gap:7px;min-height:28px}
+.hud-switches button[aria-checked=true]{border-color:#54b5bf;color:#e0fbff;background:#12313c}
+.hud-switches .led{width:5px;height:5px}
+.hud-switches .led:not(.online){background:#526674;box-shadow:none}
+.hand-status{max-width:39ch;color:var(--muted);font:11px var(--mono);text-align:right}
+.hologram-panel{position:relative;grid-column:1/-1;min-width:0;border:1px solid var(--line);background:#07131c;isolation:isolate}
+.hologram-panel::before,.hologram-panel::after{content:"";position:absolute;z-index:3;pointer-events:none;width:24px;height:24px;border:0 solid var(--hud-corner)}
+.hologram-panel::before{inset:-1px auto auto -1px;border-width:2px 0 0 2px}
+.hologram-panel::after{inset:auto -1px -1px auto;border-width:0 2px 2px 0}
+.hologram-stage{position:relative;min-width:0;height:clamp(335px,34vw,477px);overflow:hidden;background:radial-gradient(ellipse at 50% 49%,#092f40 0,#081b28 32%,#07131d 57%,#060e16 87%)}
+.hologram-stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#63e4f00a 0 1px,transparent 1px 5px),linear-gradient(90deg,transparent 49.9%,#5adbeb20 50%,transparent 50.1%);mask-image:radial-gradient(ellipse,#000 25%,#0007 61%,transparent 90%)}
+.hologram-stage::after{content:"";position:absolute;pointer-events:none;inset:0;background:linear-gradient(90deg,#050c15d5,transparent 34%,transparent 70%,#050c155e);z-index:1}
+.hologram-canvas{position:absolute;inset:0;width:100%;height:100%;outline-offset:-4px;cursor:grab}
+.hologram-canvas:active{cursor:grabbing}
+.hologram-canvas:focus-visible{outline:2px solid var(--cyan)}
+.hologram-canvas canvas{display:block;width:100%;height:100%;touch-action:none}
+.hologram-unavailable{position:absolute;inset:45% 21% auto;text-align:center;color:var(--muted);font:12px var(--mono)}
+.hologram-reticle{position:absolute;pointer-events:none;width:min(78%,540px);aspect-ratio:1;left:50%;top:50%;transform:translate(-50%,-50%);background:repeating-radial-gradient(circle,transparent 0 35px,#4fd8f313 35px 36px,transparent 36px 48px);mask-image:radial-gradient(closest-side,#0005 0,#000 80%,transparent)}
+.hologram-reticle i{position:absolute;inset:12%;border:1px solid #54d4e127;border-radius:50%}
+.hologram-reticle i:nth-child(2){inset:21%;border-style:dashed}
+.hologram-reticle i:nth-child(3){inset:7%;border-color:#54d4e111}
+.hologram-reticle i:nth-child(4){inset:31%;border-color:#54d4e133}
+.hologram-info{pointer-events:none;position:absolute;z-index:2;inset:clamp(22px,6vw,74px) auto auto clamp(18px,4vw,63px);max-width:27%;display:grid;justify-items:start;gap:14px}
+.hologram-kicker{display:flex;align-items:center;gap:10px;font:700 11px var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--cyan)}
+.hologram-info h2{color:#e0f6fa;font:600 clamp(34px,5.1vw,80px)/.87 var(--hud-display);letter-spacing:-.04em;text-shadow:0 0 24px #31e8ff48}
+.hologram-rule{display:block;width:45px;height:2px;background:var(--gold);box-shadow:0 0 12px var(--gold)}
+.hologram-signal{display:flex;align-items:center;gap:3px;height:31px;color:var(--cyan);white-space:nowrap}
+.hologram-signal i{width:2px;height:30px;transform:scaleY(var(--band));background:currentColor;box-shadow:0 0 6px currentColor;transition:transform 90ms linear}
+.hologram-signal span{margin-left:7px;color:var(--muted);font:10px var(--mono);text-transform:uppercase;letter-spacing:.1em}
+.hologram-controls{position:absolute;z-index:2;right:clamp(12px,3vw,40px);bottom:24px;display:grid;gap:8px;justify-items:end}
+.hologram-controls .secondary{display:flex;align-items:center;gap:11px;padding:8px 11px;background:#0a1c29e8}
+.hologram-controls .secondary span{color:var(--gold)}
+.hologram-controls .text-button{background:#07131ac7;padding:3px 4px}
+.hologram-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;border-top:1px solid var(--line);padding:6px clamp(12px,2.4vw,34px);color:var(--muted);font:11px var(--mono)}
+.hologram-strip strong{color:var(--cyan);font-weight:400;text-align:right;overflow-wrap:anywhere;flex:0 0 auto;max-width:45%}
+.shell .console:has(.welcome){min-height:0}
+.shell .console-log:has(.welcome){min-height:115px;height:115px}
+.shell .console-log:has(.welcome) .welcome-icon{margin-bottom:2px;font-size:23px}
+.blueprint-upload{cursor:pointer}
+.hologram-controls:has(input:focus-visible) .blueprint-upload{outline:2px solid var(--cyan);outline-offset:3px}
+.blueprint-file,.blueprint-metadata{color:var(--gold);font:12px var(--mono);overflow-wrap:anywhere;max-width:100%}
+.blueprint-metadata{color:var(--muted)}
+.blueprint-panel .hologram-stage{height:clamp(390px,46vw,590px)}
+.shell[data-alarm]{--cyan:#ffad66;--gold:#ff724d;--line:#694030;--hud-corner:#ff985e}
+.shell[data-alarm] .hologram-stage{background:radial-gradient(ellipse at 50% 49%,#4c2417 0,#241814 34%,#141117 61%,#0d1017 87%)}
+.shell[data-alarm] .panel,.shell[data-alarm] .hologram-panel,.shell[data-alarm] dialog{border-color:var(--line)}
+.shell[data-alarm] .panel::before,.shell[data-alarm] .panel::after{border-color:var(--hud-corner)}
+.shell[data-alarm] .topbar{box-shadow:0 5px 25px -20px #fd7545}
+.hologram-boot{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:radial-gradient(circle,#0c2836,#050e18 60%,#03090f);animation:hud-boot-fade 2s both;pointer-events:none}
+.boot-iris{position:absolute;width:min(58vw,370px);aspect-ratio:1}
+.boot-iris i{position:absolute;inset:0;border-radius:50%;border:1px solid #3cd8e82c;box-shadow:0 0 42px #35e9fa2b,inset 0 0 30px #35e9fa1c;animation:hud-boot-ring 1.65s both}
+.boot-iris i:nth-child(2){inset:9%;border-style:dashed;animation-delay:.15s}
+.boot-iris i:nth-child(3){inset:19%;animation-delay:.25s}
+.boot-display{display:grid;justify-items:center;gap:10px;z-index:1;color:#83d7e7;font:11px var(--mono);letter-spacing:.16em}
+.boot-display strong{color:#d6fbff;font:600 clamp(23px,6vw,39px) var(--hud-display);letter-spacing:.15em}
+.boot-progress{width:78%;height:2px;background:#1a4551}
+.boot-progress i{height:100%;display:block;background:var(--cyan);box-shadow:0 0 12px var(--cyan);transform-origin:left;animation:hud-boot-progress 1.6s ease both}
+@keyframes hud-boot-fade{0%,80%{opacity:1}100%{opacity:0}}
+@keyframes hud-boot-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes hud-boot-ring{from{transform:scale(.56) rotate(-35deg);opacity:0}to{transform:scale(1) rotate(25deg);opacity:1}}
+@media(max-height:850px) and (min-width:731px){.hologram-stage{height:clamp(275px,45vh,365px)}}
+@media(max-width:730px){.hologram-panel{grid-row:1}.dashboard .console{grid-row:2}.hologram-stage{height:345px}.hologram-stage::after{background:linear-gradient(180deg,#050c15bd,transparent 40%,transparent 76%,#050c15ac)}.hologram-info{max-width:43%;inset:17px auto auto 15px;gap:8px}.hologram-info h2{font-size:clamp(22px,5.5vw,41px)}.hologram-kicker{font-size:9px;letter-spacing:.1em}.hologram-controls{bottom:12px}.hologram-controls .secondary{padding:5px 7px}}
+@media(max-width:430px){.hologram-strip{font-size:10px}.hologram-info{max-width:49%}.hologram-stage{height:308px}.blueprint-panel .hologram-stage{height:338px}.blueprint-panel .hologram-strip strong{max-width:35%}}
+@media(prefers-reduced-motion:reduce){.hologram-boot{display:none}}
+
+/* 3D-Viewer: Bewegung */
+.blueprint-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:.45rem .6rem;border-top:1px solid #1d5f8680}
+.blueprint-tools .secondary{padding:.3rem .7rem;font-size:.74rem}
+.blueprint-tools .secondary[aria-checked=true]{color:#f3c467;border-color:#e0a640;box-shadow:inset 0 0 10px #e0a64033}
+.blueprint-tools select{padding:.28rem .45rem;border:1px solid #2a698c;background:#061928;color:#e3f6ff;font-size:.74rem}
+.blueprint-speed{display:inline-flex;align-items:center;gap:.35rem;color:#9ccee7;font-size:.72rem}
+.blueprint-divider{width:1px;height:1.4rem;background:#2a698c}
+.blueprint-hint{color:#f3c467;font-size:.74rem;max-width:22rem}
+.blueprint-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.blueprint-labels span{position:absolute;left:0;top:0;opacity:0;padding:.12rem .45rem;white-space:nowrap;max-width:14rem;overflow:hidden;text-overflow:ellipsis;
+  border:1px solid #e0a64099;background:#04121ee0;color:#f3c467;font:.66rem var(--mono,monospace);letter-spacing:.05em;transition:opacity .2s}

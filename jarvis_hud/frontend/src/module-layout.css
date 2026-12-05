@@ -1,0 +1,177 @@
+.flight-deck .workspace-sidebar {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  gap: .4rem;
+}
+.flight-deck .hud-tabs {
+  margin: 0;
+  justify-content: center;
+  overflow: visible;
+}
+.flight-deck .hud-tabs button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: 112px;
+}
+.flight-deck .workspace-main > [role=tabpanel] { padding-bottom: 5rem; }
+.flight-deck .header-settings svg { display: block; width: 18px; height: 18px; }
+.flight-deck .module-layout {
+  grid-area: 2 / 1;
+  display: grid;
+  grid-template-columns: minmax(155px, .75fr) minmax(260px, 1.15fr) minmax(380px, 1.65fr);
+  align-items: start;
+  gap: clamp(.55rem, 1.4vw, 1.35rem);
+  min-width: 0;
+  padding: .8rem clamp(.8rem, 2.1vw, 2.25rem) 5rem;
+}
+.flight-deck .module-layout[hidden] { display: none; }
+.module-left, .module-right { min-width: 0; }
+.module-left { display: grid; gap: .75rem; }
+.module-menu .secondary { width: 100%; text-align: left; }
+.module-body { display: grid; gap: .8rem; padding: .85rem; min-width: 0; }
+.module-body > :is(label, p, pre, ul) { margin: 0; }
+.module-body > label { display: grid; gap: .35rem; }
+.module-body > label :is(textarea, select) { width: 100%; min-width: 0; }
+.module-body textarea { resize: vertical; }
+.module-body .brain-controls { justify-content: flex-start; }
+.module-body .brain-local-models ul { position: static; min-width: 0; }
+.module-body .secondary { justify-self: start; }
+.workspace-history { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.workspace-history button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.workspace-template { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; }
+.flight-deck .module-core.dashboard { display: block; min-width: 0; }
+.flight-deck .module-core.dashboard .hologram-stage { height: clamp(230px, 37vh, 500px); min-height: 0; }
+.module-core .hologram-strip { display: none; }
+.module-right .voice-settings-grid, .module-right .forge-grid, .module-right .memory-layout { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 1080px) {
+  .flight-deck .module-layout {
+    grid-template-columns: minmax(180px, 1fr) minmax(0, 2.3fr);
+  }
+  .module-left { grid-column: 1; grid-row: 1; }
+  .module-core { grid-column: 1; grid-row: 2; }
+  .module-right { grid-column: 2; grid-row: 1 / span 2; }
+  .flight-deck .module-core.dashboard .hologram-stage { height: 225px; }
+  .flight-deck .hud-tabs { flex-wrap: wrap; }
+  .flight-deck .hud-tabs button { flex-basis: 3.8rem; }
+}
+@media (max-width: 660px) {
+  .flight-deck .module-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 9rem;
+  }
+  .module-left, .module-right, .module-core { grid-column: 1; grid-row: auto; }
+  .module-left { order: 0; }
+  .module-right { order: 1; }
+  .module-core { order: 2; }
+  .module-left .telemetry { display: none; }
+  .flight-deck .workspace-main > [role=tabpanel] { padding-bottom: 9rem; }
+  .flight-deck .hud-tabs button { flex-basis: 3rem; max-width: 75px; font-size: .56rem; }
+  .flight-deck .workspace-sidebar .visor-voice-pod { display: none; }
+}
+
+
+/* Sprachdialog in allen Menüs */
+.flight-deck .module-dialog { margin-top: .7rem; display: grid; gap: .45rem; padding-bottom: .6rem; }
+.flight-deck .module-dialog-log { display: grid; gap: .45rem; max-height: clamp(150px, 26vh, 300px); overflow: auto; padding: .2rem .65rem 0; }
+.flight-deck .module-dialog-log .message { margin: 0; }
+.flight-deck .module-dialog-log .message p { margin: .2rem 0 0; overflow-wrap: anywhere; }
+.flight-deck .module-dialog-hint, .flight-deck .module-dialog .working { margin: 0; color: #9ccee7; font-size: .78rem; }
+.flight-deck .module-dialog form { display: flex; gap: .45rem; padding: 0 .65rem; }
+.flight-deck .module-dialog form input { flex: 1; min-width: 0; padding: .5rem .65rem; border: 1px solid #2a698c; background: #061928; color: #e3f6ff; }
+
+/* PyGPT-Bereich im JARVIS-Design */
+.flight-deck .studio-panel .module-body { display: grid; gap: .7rem; }
+.flight-deck .studio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .55rem; }
+.flight-deck .studio-card { display: grid; gap: .3rem; text-align: left; padding: .7rem .8rem; border: 1px solid #1f5677;
+  background: linear-gradient(160deg, rgba(8, 34, 52, .9), rgba(3, 14, 24, .92)); color: #cfeeff; cursor: pointer; }
+.flight-deck .studio-card strong { font-size: .92rem; letter-spacing: .04em; color: #e3f6ff; }
+.flight-deck .studio-card span { font-size: .76rem; line-height: 1.35; color: #8fbcd4; }
+.flight-deck .studio-card:hover { border-color: #4fb6e8; }
+.flight-deck .studio-card[aria-checked="true"] { border-color: #e0a640; box-shadow: 0 0 0 1px #e0a640 inset, 0 0 14px rgba(224, 166, 64, .25); }
+.flight-deck .studio-card[aria-checked="true"] strong { color: #f3c467; }
+.flight-deck .studio-list { display: grid; gap: .4rem; max-height: min(56vh, 34rem); overflow: auto; padding-right: .2rem; }
+.flight-deck .studio-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem;
+  padding: .45rem .55rem; border: 1px solid #173f58; background: rgba(4, 18, 29, .85); }
+.flight-deck .studio-row[aria-selected="true"] { border-color: #e0a640; box-shadow: 0 0 10px rgba(224, 166, 64, .18); }
+.flight-deck .studio-row-main { display: grid; gap: .15rem; min-width: 0; text-align: left; background: none; border: 0; color: inherit; padding: 0; cursor: pointer; }
+.flight-deck .studio-row-main strong { color: #e3f6ff; font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flight-deck .studio-row-main span { color: #86b3cb; font-size: .74rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.flight-deck .studio-row[aria-selected="true"] .studio-row-main strong { color: #f3c467; }
+.flight-deck .studio-row-tools { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: flex-end; }
+.flight-deck .studio-row-tools .text-button, .flight-deck .studio-list > .text-button { font-size: .72rem; }
+.flight-deck .text-button.danger { color: #ff8a7a; }
+.flight-deck .studio-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.flight-deck .studio-search, .flight-deck .studio-rename input, .flight-deck .studio-form input:not([type=range]), .flight-deck .studio-form textarea {
+  flex: 1; min-width: 10rem; padding: .5rem .65rem; border: 1px solid #2a698c; background: #061928; color: #e3f6ff; font: inherit; }
+.flight-deck .studio-rename { display: flex; gap: .4rem; min-width: 0; }
+.flight-deck .studio-form { display: grid; gap: .65rem; }
+.flight-deck .studio-form label { display: grid; gap: .3rem; color: #9ccee7; font-size: .8rem; }
+.flight-deck .studio-form small, .flight-deck .studio-drop small { color: #6f9fb8; font-size: .72rem; }
+.flight-deck .studio-form input[type=range] { accent-color: #e0a640; }
+.flight-deck .studio-drop { display: grid; gap: .55rem; justify-items: start; padding: 1rem; border: 1px dashed #2a698c; background: rgba(4, 18, 29, .6); }
+.flight-deck .studio-drop.active { border-color: #e0a640; background: rgba(224, 166, 64, .08); }
+.flight-deck .studio-drop p, .flight-deck .studio-empty { margin: 0; color: #9ccee7; font-size: .8rem; }
+.flight-deck .studio-notice { margin: 0; padding: .45rem .6rem; border-left: 3px solid #4fb6e8; background: rgba(79, 182, 232, .1); color: #cfeeff; font-size: .8rem; }
+.flight-deck .studio-notice.error { border-color: #ff8a7a; background: rgba(255, 138, 122, .1); }
+.flight-deck .studio-status { display: inline-flex; gap: .3rem; margin-left: auto; margin-right: .5rem; padding: 0; border: 0; background: none; cursor: pointer; }
+.flight-deck .studio-status span { padding: .08rem .45rem; border: 1px solid #8a6424; color: #f3c467; font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.flight-deck .studio-status:hover span { border-color: #e0a640; }
+.flight-deck .console .log-toggle { justify-self: start; font-size: .72rem; }
+.flight-deck .studio-inline { display: inline-flex; align-items: center; gap: .4rem; color: #9ccee7; font-size: .78rem; }
+.flight-deck .studio-inline select { padding: .35rem .5rem; border: 1px solid #2a698c; background: #061928; color: #e3f6ff; }
+.flight-deck .studio-inline input[type=range] { accent-color: #e0a640; width: 7rem; }
+.flight-deck .studio-painter { display: grid; gap: .55rem; }
+.flight-deck .studio-canvas { width: 100%; aspect-ratio: 1200 / 760; border: 1px solid #2a698c; touch-action: none; cursor: crosshair; background: #04121d; }
+.flight-deck .studio-swatch { width: 1.45rem; height: 1.45rem; border: 1px solid #2a698c; border-radius: 50%; cursor: pointer; padding: 0; }
+.flight-deck .studio-swatch[aria-pressed="true"] { outline: 2px solid #e0a640; outline-offset: 2px; }
+.flight-deck .studio-toggle { cursor: pointer; }
+.flight-deck .studio-toggle input { width: 1.1rem; height: 1.1rem; accent-color: #e0a640; }
+.flight-deck .studio-form textarea[readonly] { color: #f3c467; }
+.flight-deck .studio-reset { margin-left: .4rem; color: #f3c467; font-size: .72rem; }
+.flight-deck .mode-kicker { color: #f3c467; letter-spacing: .08em; }
+.flight-deck .console-log .message p, .flight-deck .module-dialog-log .message p { font-size: calc(1em * var(--dialog-font, 1)); }
+.flight-deck .studio-mission { display: grid; gap: .5rem; padding: .7rem; border: 1px solid #1f5677; background: rgba(4, 18, 29, .8); }
+.flight-deck .studio-mission h3 { margin: 0; color: #f3c467; font-size: .9rem; letter-spacing: .08em; text-transform: uppercase; }
+.flight-deck .studio-mission ol { margin: 0; padding-left: 1.2rem; display: grid; gap: .45rem; }
+.flight-deck .studio-mission li { color: #cfeeff; font-size: .82rem; }
+.flight-deck .studio-mission li p { margin: .2rem 0 0; color: #8fbcd4; font-size: .76rem; white-space: pre-wrap; max-height: 8rem; overflow: auto; }
+.flight-deck .studio-step-state { margin-left: .5rem; padding: 0 .35rem; border: 1px solid #2a698c; font-size: .66rem; text-transform: uppercase; color: #9ccee7; }
+.flight-deck .studio-mission li[data-status="running"] .studio-step-state { border-color: #e0a640; color: #f3c467; }
+.flight-deck .studio-mission li[data-status="done"] .studio-step-state { border-color: #4fd18b; color: #6be38a; }
+.flight-deck .studio-mission li[data-status="failed"] .studio-step-state { border-color: #ff6b5b; color: #ff8a7a; }
+.flight-deck .studio-mission-summary { margin: 0; padding: .55rem; border-left: 3px solid #e0a640; color: #e3f6ff; font-size: .82rem; white-space: pre-wrap; }
+.flight-deck .studio-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .55rem; }
+.flight-deck .studio-gallery figure { margin: 0; display: grid; gap: .25rem; }
+.flight-deck .studio-gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid #1f5677; }
+.flight-deck .studio-gallery figcaption { color: #86b3cb; font-size: .68rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flight-deck .studio-form select, .flight-deck .studio-actions > select, .flight-deck .studio-inline input[type=datetime-local] { padding: .45rem .55rem; border: 1px solid #2a698c; background: #061928; color: #e3f6ff; }
+.flight-deck .studio-form label .studio-actions { margin-top: .25rem; }
+.flight-deck .studio-video { width: 100%; max-height: 22rem; background: #020a12; border: 1px solid #2a698c; object-fit: contain; }
+.flight-deck .studio-shot { width: 12rem; border: 1px solid #1f5677; }
+.flight-deck .studio-mission-summary.error { border-left-color: #ff6b5b; }
+/* Auswahllisten im JARVIS-Design (statt Windows-Liste außerhalb des Fensters) */
+select[data-skin-open] { border-color: #e0a640 !important; }
+.jarvis-select-menu { position: fixed; z-index: 99999; overflow-y: auto; padding: 3px; box-sizing: border-box;
+  border: 1px solid #2a698c; background: linear-gradient(170deg, rgba(6, 28, 44, .98), rgba(2, 12, 22, .98));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .6), 0 0 14px rgba(79, 182, 232, .18); color: #cfeeff;
+  font-size: .8rem; font-weight: 600; line-height: 1.2; font-family: "Bahnschrift SemiCondensed", Bahnschrift, "Segoe UI", sans-serif; backdrop-filter: blur(6px); }
+.jarvis-select-menu [role=option] { padding: .45rem .7rem; cursor: pointer; white-space: nowrap; border-left: 2px solid transparent; }
+.jarvis-select-menu [role=option][data-active] { background: #164c70; color: #e3f6ff; }
+.jarvis-select-menu [role=option][aria-selected=true] { color: #f3c467; border-left-color: #e0a640; }
+.jarvis-select-menu [role=option][aria-disabled=true] { opacity: .45; cursor: default; }
+.jarvis-select-menu::-webkit-scrollbar { width: 8px; }
+.jarvis-select-menu::-webkit-scrollbar-thumb { background: #2a698c; }
+.flight-deck .studio-subtitle { margin: .4rem 0 0; color: #f3c467; font-size: .82rem; letter-spacing: .06em; text-transform: uppercase; }
+.flight-deck .studio-usage h3 { margin: .2rem 0; color: #9ccee7; font-size: .76rem; }
+.flight-deck .studio-usage table { width: 100%; border-collapse: collapse; font-size: .76rem; color: #cfeeff; }
+.flight-deck .studio-usage th, .flight-deck .studio-usage td { padding: .3rem .45rem; border-bottom: 1px solid #173f58; text-align: right; }
+.flight-deck .studio-usage th:first-child, .flight-deck .studio-usage td:first-child { text-align: left; }
+.flight-deck .studio-usage th { color: #86b3cb; font-weight: 600; }
+.flight-deck .studio-inline input[type=checkbox] { width: 1rem; height: 1rem; accent-color: #e0a640; }
+/* Hinweise schweben über dem Inhalt und verschieben keine Knöpfe mehr */
+.flight-deck .studio-panel { position: relative; }
+.flight-deck .studio-panel .studio-notice { position: absolute; top: 2.6rem; right: .8rem; left: 30%; z-index: 20; pointer-events: none;
+  background: rgba(6, 30, 46, .97); box-shadow: 0 6px 18px rgba(0, 0, 0, .55); }

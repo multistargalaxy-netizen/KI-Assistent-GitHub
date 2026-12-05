@@ -1,0 +1,24 @@
+# Laufzeiten – lädt „Installieren.bat“
+/jarvis_hud/Python/
+/jarvis_hud/Node/
+/jarvis_hud/Git/
+/jarvis_hud/WebView2/
+/jarvis_hud/Browsers/
+/jarvis_hud/Tools/
+/jarvis_hud/frontend/node_modules/
+/jarvis_hud/frontend/dist/
+/Ollama/
+/OllamaModels/
+/voice_models/
+
+# Persönliche Daten – niemals hochladen
+.runtime/
+/voice_sample/
+.env
+*.log
+installieren.log
+
+# Zwischenstände
+__pycache__/
+*.pyc
+*.part

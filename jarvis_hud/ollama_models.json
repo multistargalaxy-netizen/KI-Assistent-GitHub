@@ -1,0 +1,6 @@
+{
+  "chat": { "name": "qwen2.5:32b", "reserveGiB": 20 },
+  "coder": { "name": "qwen2.5-coder:32b", "reserveGiB": 21 },
+  "vision": { "name": "qwen2.5vl", "reserveGiB": 7 },
+  "embeddings": { "name": "nomic-embed-text", "reserveGiB": 0.5 }
+}
