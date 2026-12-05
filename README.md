@@ -34,6 +34,10 @@ Alles läuft lokal. Gespräche, Gedächtnis, Stimm-Signaturen und Anmeldungen bl
 
 Startet der Assistent nach einem Selbst-Upgrade nicht mehr: `KI-Assistent Notfall-Rueckgaengig.bat`.
 
+## Team
+
+Entwickelt von **Team Roland und Kati**.
+
 ## Lizenzen
 
 Basiert auf PyGPT (MIT-Lizenz, siehe `LICENSE`). Die geladenen Modelle haben eigene Lizenzen,

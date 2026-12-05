@@ -3,7 +3,8 @@
 # Kann jederzeit erneut gestartet werden: fertige Schritte werden übersprungen, Fehlendes wird ergänzt.
 param(
     [switch]$NurCPU,          # PyTorch ohne Grafikkarten-Unterstützung installieren
-    [switch]$OhneDenkmodell   # das große Ollama-Sprachmodell nicht laden
+    [switch]$OhneDenkmodell,  # das große Ollama-Sprachmodell nicht laden
+    [switch]$OhneFenster      # ohne Willkommens- und Fertig-Fenster (nur Konsole)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +46,113 @@ function Entpacken([string]$Zip, [string]$Ziel) {
 function Starte([string]$Programm, [string[]]$Argumente) {
     & $Programm @Argumente
     if ($LASTEXITCODE -ne 0) { throw ((Split-Path $Programm -Leaf) + " meldet Fehler $LASTEXITCODE") }
+}
+
+# ------------------------------------------------------------------ Willkommens- und Fertig-Fenster
+$TeamLogo = Join-Path $PSScriptRoot 'team-logo.jpg'
+$Team = 'Entwickelt von Team Roland und Kati'
+
+function Zeige-Fenster([string]$Titel, [string]$Text, [string]$Ja, [string]$Nein) {
+    # Gibt $true zurück, wenn der erste Knopf gewählt wurde. Ohne Fenster-Unterstützung: einfach weiter.
+    if ($OhneFenster) { return $true }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        [System.Windows.Forms.Application]::EnableVisualStyles()
+        $dunkel = [System.Drawing.Color]::FromArgb(5, 8, 16)
+        $blau = [System.Drawing.Color]::FromArgb(63, 169, 255)
+        $orange = [System.Drawing.Color]::FromArgb(255, 106, 42)
+        $form = New-Object System.Windows.Forms.Form
+        $form.Text = 'KI-Assistent – Installation'
+        $form.ClientSize = New-Object System.Drawing.Size(560, 600)
+        $form.StartPosition = 'CenterScreen'
+        $form.FormBorderStyle = 'FixedDialog'
+        $form.MaximizeBox = $false
+        $form.MinimizeBox = $false
+        $form.BackColor = $dunkel
+        $form.TopMost = $true
+
+        if (Test-Path $TeamLogo) {
+            $bild = New-Object System.Windows.Forms.PictureBox
+            $bild.Image = [System.Drawing.Image]::FromFile($TeamLogo)
+            $bild.SizeMode = 'Zoom'
+            $bild.Size = New-Object System.Drawing.Size(280, 280)
+            $bild.Location = New-Object System.Drawing.Point(140, 16)
+            $form.Controls.Add($bild)
+        }
+        $kopf = New-Object System.Windows.Forms.Label
+        $kopf.Text = $Titel
+        $kopf.Font = New-Object System.Drawing.Font('Segoe UI', 18, [System.Drawing.FontStyle]::Bold)
+        $kopf.ForeColor = $blau
+        $kopf.TextAlign = 'MiddleCenter'
+        $kopf.Size = New-Object System.Drawing.Size(540, 40)
+        $kopf.Location = New-Object System.Drawing.Point(10, 304)
+        $form.Controls.Add($kopf)
+
+        $inhalt = New-Object System.Windows.Forms.Label
+        $inhalt.Text = $Text
+        $inhalt.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+        $inhalt.ForeColor = [System.Drawing.Color]::FromArgb(220, 228, 240)
+        $inhalt.TextAlign = 'TopCenter'
+        $inhalt.Size = New-Object System.Drawing.Size(500, 120)
+        $inhalt.Location = New-Object System.Drawing.Point(30, 350)
+        $form.Controls.Add($inhalt)
+
+        $marke = New-Object System.Windows.Forms.Label
+        $marke.Text = $Team
+        $marke.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Italic)
+        $marke.ForeColor = $orange
+        $marke.TextAlign = 'MiddleCenter'
+        $marke.Size = New-Object System.Drawing.Size(540, 24)
+        $marke.Location = New-Object System.Drawing.Point(10, 478)
+        $form.Controls.Add($marke)
+
+        $los = New-Object System.Windows.Forms.Button
+        $los.Text = $Ja
+        $los.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
+        $los.Size = New-Object System.Drawing.Size(220, 40)
+        $los.FlatStyle = 'Flat'
+        $los.FlatAppearance.BorderColor = $blau
+        $los.BackColor = [System.Drawing.Color]::FromArgb(14, 40, 70)
+        $los.ForeColor = [System.Drawing.Color]::White
+        $los.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $form.Controls.Add($los)
+        $form.AcceptButton = $los
+        if ($Nein) {
+            $los.Location = New-Object System.Drawing.Point(60, 530)
+            $stop = New-Object System.Windows.Forms.Button
+            $stop.Text = $Nein
+            $stop.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+            $stop.Size = New-Object System.Drawing.Size(220, 40)
+            $stop.Location = New-Object System.Drawing.Point(290, 530)
+            $stop.FlatStyle = 'Flat'
+            $stop.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(90, 100, 120)
+            $stop.ForeColor = [System.Drawing.Color]::FromArgb(200, 208, 220)
+            $stop.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+            $form.Controls.Add($stop)
+            $form.CancelButton = $stop
+        } else {
+            $los.Location = New-Object System.Drawing.Point(170, 530)
+        }
+        $form.Add_Shown({ $form.Activate() })
+        $antwort = $form.ShowDialog()
+        $form.Dispose()
+        return ($antwort -eq [System.Windows.Forms.DialogResult]::OK)
+    }
+    catch {
+        return $true
+    }
+}
+
+Write-Host ''
+Write-Host "  $Team" -ForegroundColor DarkYellow
+$willkommen = "Schön, dass Sie da sind!`n`nGleich wird Ihr persönlicher KI-Assistent eingerichtet: Programm, Oberfläche, " +
+              "Denkmodell, Spracherkennung und Stimmen. Das dauert je nach Internet 15 bis 60 Minuten. " +
+              "Alles landet in diesem Ordner – nichts wird systemweit verstellt."
+if (-not (Zeige-Fenster 'Willkommen!' $willkommen 'Installation starten' 'Abbrechen')) {
+    Write-Host ''
+    Write-Host '  Installation abgebrochen. Sie können "Installieren.bat" jederzeit erneut starten.' -ForegroundColor Yellow
+    Stop-Transcript | Out-Null
+    exit 2
 }
 
 $current = 0
@@ -231,6 +339,12 @@ try {
     Write-Host '  Installation abgeschlossen. Jetzt "KI-Assistent.exe" starten.' -ForegroundColor Green
     Write-Host '  Beim ersten Start wählen Sie Namen, Logo, Farbe und Hintergrund Ihres Assistenten.' -ForegroundColor Green
     Stop-Transcript | Out-Null
+    $fertigText = "Alles ist eingerichtet.`n`nBeim ersten Start geben Sie Ihrem Assistenten einen Namen, " +
+                  "wählen Logo, Farbe, Hintergrund, Sprachen und Stimme. Viel Spaß!"
+    if (Zeige-Fenster 'Installation abgeschlossen' $fertigText 'Assistent jetzt starten' 'Schließen') {
+        $exe = Join-Path $Root 'KI-Assistent.exe'
+        if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $Root }
+    }
     exit 0
 }
 catch {
