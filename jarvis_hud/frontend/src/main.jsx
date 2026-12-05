@@ -808,12 +808,10 @@ function App() {
   const [studioQuery, setStudioQuery] = useState(null)
   const [fullLog, setFullLog] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [railCompact, setRailCompact] = useState(() => {
-    try { return localStorage.getItem('jarvis-rail-compact') === '1' } catch { return false }
-  })
+  const railCompact = false  // schmale Leiste gibt es nicht mehr
   useEffect(() => {
-    try { localStorage.setItem('jarvis-rail-compact', railCompact ? '1' : '0') } catch { /* Speicher nicht verfügbar */ }
-  }, [railCompact])
+    try { localStorage.removeItem('jarvis-rail-compact') } catch { /* Speicher nicht verfügbar */ }
+  }, [])
   const [closedAreas, setClosedAreas] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem('solaris-menue-zu')); return Array.isArray(saved) ? saved : [] } catch { return [] }
   })
@@ -1459,17 +1457,10 @@ function App() {
             {avatar.avatar_groesse === 'klein_ecke' && <AssistantAvatar {...avatarProps} placement="ecke" />}
             <VoiceScope signals={signals} phase={phase} />
           </div>
-          {railCompact
-            ? <button type="button" className="v1-rail-toggle" aria-expanded={false} onClick={() => setRailCompact(false)}
-                aria-label="Menüleiste ausklappen" title="Menüleiste ausklappen">»</button>
-            : <>
-              <button type="button" className="v1-rail-toggle" aria-expanded={!allClosed}
-                onClick={() => setClosedAreas(allClosed ? [] : FOLD_AREAS)}
-                aria-label={allClosed ? 'Alle Unterpunkte aufklappen' : 'Alle Unterpunkte zuklappen'}
-                title={allClosed ? 'Alle Unterpunkte aufklappen' : 'Alle Unterpunkte zuklappen'}>{allClosed ? '▾' : '▴'}</button>
-              <button type="button" className="v1-rail-toggle v1-rail-slim" onClick={() => setRailCompact(true)}
-                aria-label="Menüleiste schmal machen (nur Symbole)" title="Menüleiste schmal machen (nur Symbole)">«</button>
-            </>}
+          <button type="button" className="v1-rail-toggle" aria-expanded={!allClosed}
+            onClick={() => setClosedAreas(allClosed ? [] : FOLD_AREAS)}
+            aria-label={allClosed ? 'Alle Unterpunkte aufklappen' : 'Alle Unterpunkte zuklappen'}
+            title={allClosed ? 'Alle Unterpunkte aufklappen' : 'Alle Unterpunkte zuklappen'}>{allClosed ? '▾' : '▴'}</button>
         </div>
         <div className="hud-tabs v1-tabs" role="tablist" aria-orientation="vertical" aria-label="JARVIS Bereiche"
           onKeyDown={event => {
