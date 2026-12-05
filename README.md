@@ -46,6 +46,22 @@ Diese Anleitung gibt es auch als **`Anleitung.txt`** im Ordner.
    Bei großen Downloads sehen Sie den Fortschritt in Prozent.
 5. **„Assistent jetzt starten“** klicken – oder später **`KI-Assistent.exe`** doppelklicken.
 
+### Die zwei Installer – was ist der Unterschied?
+
+Beide installieren **genau dasselbe** in denselben Ordner. Sie unterscheiden sich nur in der Anzeige:
+
+| | `Installieren.bat` (empfohlen) | `Installieren (Textfenster).bat` (Sicherheit) |
+|---|---|---|
+| Aussehen | Eigenes Fenster mit Logo | Normales schwarzes Textfenster |
+| Fortschritt | Balken, Häkchen pro Schritt, Prozent bei Downloads | Textzeilen, z. B. „[3/10] …“ und „45 %“ |
+| Start | Knopf „Installation starten“ | Startet sofort |
+| Am Ende | Knopf „Assistent jetzt starten“ | Hinweis, `KI-Assistent.exe` zu starten |
+| Bei einem Fehler | „Erneut versuchen“ oder „Im Textfenster ausführen“ | Fehlermeldung im Fenster, einfach erneut starten |
+| Wann nehmen? | Normalfall | Wenn kein Installer-Fenster erscheint oder es dort hängt |
+
+Man kann jederzeit wechseln: Was einer schon fertig hat, überspringt der andere.
+Das Protokoll beider Installer steht in `installieren.log`.
+
 ### Wenn das Installer-Fenster nicht erscheint oder hängt
 
 Starten Sie **`Installieren (Textfenster).bat`**. Das ist derselbe Installer im normalen Textfenster.
