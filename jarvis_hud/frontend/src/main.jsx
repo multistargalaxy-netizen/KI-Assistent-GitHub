@@ -141,13 +141,19 @@ function NamePicker({ identity, send, first, onClose, previewEye, person }) {
     if (!backgroundTouched && !own.trim() && suggestion?.hintergrund) setBackground(suggestion.hintergrund)
   }, [pick])
   const previewLogo = own.trim() ? ownLogo : suggestion?.logo ?? identity.logo
+  // Eigener Name: die Farbe beim Tippen festhalten, damit sie nicht mit jedem Buchstaben wechselt.
+  // Sie gilt, bis man selbst eine Farbe wählt.
+  const ownColor = useRef(null)
+  if (!own.trim()) ownColor.current = null
+  else if (ownColor.current === null) ownColor.current = themeColorOf(suggestion?.logo ?? identity.logo, identity.chosen ? identity.farbe : null) || '#39c6f0'
+  const shownColor = color ?? (own.trim() ? ownColor.current : null)
   // Live-Vorschau: das Design ändert sich schon beim Auswählen; Abbrechen stellt es wieder her.
   useEffect(() => {
     if (pick || own.trim()) {
-      applyTheme({ color: themeColorOf(previewLogo, color), background })
-      previewEye?.(toHex(themeColorOf(previewLogo, color)))
+      applyTheme({ color: themeColorOf(previewLogo, shownColor), background })
+      previewEye?.(toHex(themeColorOf(previewLogo, shownColor)))
     }
-  }, [previewLogo, color, background, pick, own])
+  }, [previewLogo, shownColor, background, pick, own])
   useEffect(() => () => {
     previewEye?.(undefined)
     applyTheme({ color: themeColorOf(identity.logo, identity.farbe), background: identity.hintergrund ?? 'stadt' })
@@ -167,7 +173,7 @@ function NamePicker({ identity, send, first, onClose, previewEye, person }) {
     <div className="panel-caption"><h2 id="name-picker-title">{first ? 'Wie soll Ihr Assistent heißen?' : 'Name des Assistenten'}</h2>
       <span className="bracket">für alle Personen</span></div>
     <div className="forge-form">
-      <DesignPreview name={value} logo={previewLogo || 'auge'} color={color} background={background} person={person} />
+      <DesignPreview name={value} logo={previewLogo || 'auge'} color={shownColor} background={background} person={person} />
       <p className="forge-help">Wählen Sie einen Namen oder geben Sie einen eigenen ein. Er steht danach überall in der App, und auf diesen Namen
         hört er beim Sprechen. Mit „Anhören“ stellt er sich vor. Ändern geht jederzeit unter Einstellungen.</p>
       <div className="name-cards">
@@ -187,7 +193,7 @@ function NamePicker({ identity, send, first, onClose, previewEye, person }) {
         <span>Für „{own.trim()}“ entworfen:</span>
         {generatedLogos(own.trim()).map(item => <button key={item.id} type="button" role="radio" aria-checked={ownLogo === item.id}
           className={'name-logo-choice' + (ownLogo === item.id ? ' active' : '')} title={item.label} onClick={() => setOwnLogo(item.id)}>
-          <AssistantLogo id={item.id} name={own.trim()} size={46} color={color} />
+          <AssistantLogo id={item.id} name={own.trim()} size={46} color={shownColor} />
         </button>)}
         <span className="name-logo-or">oder</span>
         {Object.entries(LOGOS).map(([id, item]) => <button key={id} type="button" role="radio" aria-checked={ownLogo === id}
@@ -218,7 +224,7 @@ function NamePicker({ identity, send, first, onClose, previewEye, person }) {
       <div className="voice-buttons">
         <button type="button" className="secondary forge-go" disabled={!value} onClick={() => {
           const logo = own.trim() ? ownLogo : (identity.suggestions ?? []).find(item => item.name === pick)?.logo
-          send('identity_set', { name: value, logo, farbe: color, hintergrund: background })
+          send('identity_set', { name: value, logo, farbe: own.trim() ? shownColor : color, hintergrund: background })
           onClose()
         }}>{value ? '„' + value + '“ übernehmen' : 'Namen wählen'}</button>
         {own.trim().length > 1 && <button type="button" className="text-button" onClick={() => send('identity_preview', { name: own.trim() })}>Anhören</button>}
