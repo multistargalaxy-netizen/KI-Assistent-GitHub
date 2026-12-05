@@ -1345,6 +1345,25 @@ function App() {
     voice.phase === 'speaking' && !voice.muted ? 'JARVIS spricht' : irritation ? 'Leicht verstimmt' :
     curiosity?.learning ? 'Lernt im Ruhemodus' : connected ? 'Bereitschaft' : 'Offline'
   const learning = Boolean(curiosity?.learning)
+  // Ruhemodus: zurück zur Startseite, das zuletzt Geöffnete bleibt als Knopf unter dem Auge
+  const [resumeEntry, setResumeEntry] = useState(null)
+  const [userIdle, setUserIdle] = useState(false)
+  useEffect(() => {
+    let timer
+    const wake = () => { setUserIdle(false); clearTimeout(timer); timer = setTimeout(() => setUserIdle(true), 10 * 60 * 1000) }
+    const events = ['pointerdown', 'keydown', 'wheel']
+    events.forEach(name => addEventListener(name, wake, { passive: true }))
+    wake()
+    return () => { clearTimeout(timer); events.forEach(name => removeEventListener(name, wake)) }
+  }, [])
+  const resting = sleepMode || learning || (userIdle && !busy)
+  const resumeRef = useRef(null)
+  resumeRef.current = tab !== 'hud' ? currentEntry : null
+  useEffect(() => {
+    if (!resting || !resumeRef.current) return
+    setResumeEntry(resumeRef.current)
+    openTab('hud')
+  }, [resting])
   const avatar = avatarPreferences(identity)
   const visualVoicePhase = voice.phase === 'speaking' && (voice.paused || voice.muted) ? 'idle' : voice.phase
   const voiceMode = audioMode(visualVoicePhase)
@@ -1376,6 +1395,8 @@ function App() {
       if (module === 'vision') return openTab('vision')
       useDraft('Recherchiere im Web: ')
     }}
+    resume={tab === 'hud' && resumeEntry ? { label: resumeEntry.label, area: resumeEntry.areaLabel,
+      open: () => { openEntry(resumeEntry); setResumeEntry(null) } } : null}
     busy={busy} alarm={alarm} sound={sound} showViewer={() => openTab('blueprint')} />
   const telemetry = <section className="panel telemetry">
       <div className="panel-caption"><h2>Telemetrie</h2><span className="bracket">{connected ? 'LIVE' : 'OFFLINE'}</span></div>

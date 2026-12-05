@@ -20,7 +20,7 @@ function Signal({ bands, phase }) {
   </div>
 }
 
-export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy, alarm, sound, showViewer, modulePulse, activeModules, openModule, reactorDesign, onChooseDesign, paused, expanded, onToggleSize, displayTarget, onDisplayReady }) {
+export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy, alarm, sound, showViewer, modulePulse, activeModules, openModule, reactorDesign, onChooseDesign, paused, expanded, onToggleSize, displayTarget, onDisplayReady, resume }) {
   const [reset, setReset] = useState(0)
   const [picked, setPicked] = useState(null)
   return <section className="hologram-panel" aria-label="Hologramm-Kern">
@@ -53,6 +53,10 @@ export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy,
         onClick={() => openModule(key)} title={activeModules.has(key) ? `${title} arbeitet` : `${title} öffnen`}>
         <i key={modulePulse[key]} data-pulse={modulePulse[key] != null} aria-hidden="true" />{title}
       </button>)}
+      {resume && <button type="button" className="module-node module-resume" onClick={resume.open}
+        title={`Zuletzt geöffnet: ${resume.area} › ${resume.label} – hier weitermachen`}>
+        <span aria-hidden="true">↩</span><span className="module-resume-text">Weiter: {resume.label}</span>
+      </button>}
     </div>
     <div className="hologram-strip"><span>{description} / Klick · Kernfokus</span><strong aria-live="polite">{picked || (busy ? 'Verarbeitung' : 'Orbitsteuerung')}</strong></div>
   </section>
