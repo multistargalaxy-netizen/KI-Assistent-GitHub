@@ -620,3 +620,15 @@
 .flight-deck .wz-farben button { width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid #ffffff55; }
 .flight-deck .wz-farben button:focus-visible { outline: 2px solid #e0a640; outline-offset: 2px; }
 .flight-deck .wz-farben input[type=color] { width: 2rem; height: 1.6rem; padding: 0; border: 1px solid #2a698c; background: none; }
+
+/* Update-Fenster */
+.wz-update-hintergrund { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: #02080dcc; }
+.wz-update-fenster { width: min(520px, 92vw); padding: 1.2rem 1.4rem; display: grid; gap: .7rem; border: 1px solid #e0a640; background: #0b1620; color: #d8ecf6; }
+.wz-update-fenster h2 { margin: 0; color: #e0a640; font-size: 1.15rem; }
+.wz-update-fenster ul { margin: 0; padding-left: 1.2rem; }
+.wz-update-lauf { display: grid; gap: .35rem; font-size: .82rem; color: #9ccee7; }
+.wz-update-balken { height: .55rem; border: 1px solid #2a698c; background: #06121a; }
+.wz-update-balken i { display: block; height: 100%; background: #e0a640; transition: width .3s ease; }
+.wz-update-ok { color: #7ee2a8; }
+.wz-update-fehler { color: #ff9a8a; }
+.wz-update-zugang summary { cursor: pointer; color: #9ccee7; }

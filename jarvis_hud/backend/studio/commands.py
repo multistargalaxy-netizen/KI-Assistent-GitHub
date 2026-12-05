@@ -71,6 +71,8 @@ MENUS = [
     (("sicherung", "backup", "datensicherung", "wiederherstellen"), ("studio", "sicherung", "System · Sicherung")),
     (("papierkorb", "geloeschtes", "geloeschte sachen", "wiederherstellen papierkorb", "muelleimer"), ("studio", "papierkorb", "System · Papierkorb")),
     (("oberflaechensprache", "sprache der oberflaeche", "menuesprache", "ui sprache"), ("studio", "sprache", "System · Oberflächensprache")),
+    (("update", "updates", "nach updates suchen", "such nach updates", "aktualisierung", "aktualisieren", "neue version",
+      "version"), ("settings", "update", "Einstellungen · Update")),
     (("einstellungen", "settings", "ki anbieter", "anbieter"), ("settings", "model", "Einstellungen · KI-Modell")),
     (("stimme und audio", "audio", "stimme", "lautsprecher", "mikrofon", "ton", "sprache"),
      ("settings", "audio", "Einstellungen · Stimme & Audio")),

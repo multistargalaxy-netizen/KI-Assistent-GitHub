@@ -743,3 +743,90 @@ export function useUiSprache(ui, send) {
     return () => { observer.disconnect(); clearTimeout(timer.current); clearTimeout(waiting) }
   }, [language, texts])
 }
+
+// ---------------------------------------------------------------- Update von GitHub
+function UpdateFortschritt({ u }) {
+  return <div className="wz-update-lauf" role="status">
+    <div className="wz-update-balken"><i style={{ width: `${u.laeuft ?? 0}%` }} /></div>
+    <span>{u.schritt ?? 'Bitte warten …'} · {u.laeuft ?? 0} %</span>
+  </div>
+}
+
+function UpdateErgebnis({ u, send }) {
+  const f = u.fertig
+  if (!f) return null
+  if (f.angekommen) return <p className="wz-update-ok">Update erfolgreich – Solaris ist jetzt aktuell (Version {f.version}).</p>
+  if (f.ohne) return <p className="wz-update-ok">Alles schon auf dem neuesten Stand – es musste nichts geändert werden.</p>
+  return <>
+    <p className="wz-update-ok">{f.zurueck ? `Das letzte Update wurde rückgängig gemacht (zurück auf Version ${f.version}).`
+      : `Update auf Version ${f.version} installiert (${f.dateien} Dateien).`}</p>
+    {f.hinweise?.map(h => <p key={h} className="wz-meta">{h}</p>)}
+    <p><strong>Bitte Solaris neu starten, damit die Änderungen wirksam werden.</strong></p>
+    <div className="studio-actions"><button type="button" onClick={() => send('wz_update_neustart', {})}>Jetzt neu starten</button></div>
+  </>
+}
+
+export function UpdateFenster({ wz, send }) {
+  const u = wz.update ?? {}
+  if (!u.fenster) return null
+  const schliessen = () => send('wz_update_ueberspringen', {})
+  return <div className="wz-update-hintergrund" role="presentation">
+    <section className="wz-update-fenster panel" role="dialog" aria-modal="true" aria-labelledby="wz-update-titel">
+      <h2 id="wz-update-titel">{u.fertig?.angekommen ? 'Update abgeschlossen' : u.fertig ? 'Update installiert' : 'Update verfügbar'}</h2>
+      {!u.fertig && u.laeuft == null && <>
+        <p>Version <strong>{u.neu}</strong> ist auf GitHub verfügbar. Du hast Version {u.aktuell}.{u.datum ? ` Veröffentlicht am ${u.datum}.` : ''}</p>
+        {!!u.hinweise?.length && <ul>{u.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
+        <p className="wz-meta">Vor dem Update wird alles gesichert – unter Einstellungen › Update kannst du es jederzeit rückgängig machen.
+          Deine Daten, Gespräche und Einstellungen bleiben unverändert.</p>
+        <div className="studio-actions">
+          <button type="button" autoFocus onClick={() => send('wz_update_ausfuehren', { version: u.neu })}>Update ausführen</button>
+          <button type="button" className="secondary" onClick={schliessen}>Überspringen</button>
+        </div>
+      </>}
+      {u.laeuft != null && <UpdateFortschritt u={u} />}
+      {u.fehler && <p className="wz-update-fehler" role="alert">{u.fehler}</p>}
+      <UpdateErgebnis u={u} send={send} />
+      {(u.fertig?.angekommen || u.fehler || (u.fertig && !u.fertig.dateien && !u.fertig.zurueck)) &&
+        <div className="studio-actions"><button type="button" className="secondary" onClick={schliessen}>Schließen</button></div>}
+      {u.fertig && !u.fertig.angekommen && !u.fertig.ohne && <div className="studio-actions">
+        <button type="button" className="text-button" onClick={schliessen}>Später neu starten</button></div>}
+    </section>
+  </div>
+}
+
+export function UpdatePanel({ wz, send }) {
+  const u = wz.update ?? {}
+  const [token, setToken] = useState('')
+  useEffect(() => { send('wz_update_status', {}) }, [])
+  return <div className="wz">
+    <p>Installierte Version: <strong>{u.aktuell ?? '…'}</strong>{u.datum ? ` vom ${u.datum}` : ''}</p>
+    <div className="studio-actions">
+      <button type="button" disabled={u.pruefung || u.laeuft != null} onClick={() => send('wz_update_pruefen', {})}>
+        {u.pruefung ? 'Prüfe GitHub …' : 'Jetzt nach Updates suchen'}</button>
+      {u.verfuegbar && u.laeuft == null && <button type="button" onClick={() => send('wz_update_ausfuehren', { version: u.neu })}>
+        Update auf Version {u.neu} ausführen</button>}
+    </div>
+    {u.geprueft && !u.verfuegbar && !u.fehler && !u.fertig && <p className="wz-update-ok">Solaris ist aktuell.</p>}
+    {u.verfuegbar && u.laeuft == null && <p>Neue Version <strong>{u.neu}</strong> verfügbar{u.datum ? ` (vom ${u.datum})` : ''}.</p>}
+    {!!u.hinweise?.length && u.verfuegbar && <ul>{u.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
+    {u.laeuft != null && <UpdateFortschritt u={u} />}
+    {u.fehler && <p className="wz-update-fehler" role="alert">{u.fehler}</p>}
+    <UpdateErgebnis u={u} send={send} />
+    {u.zurueck && u.laeuft == null && <div className="studio-row">
+      <div className="studio-row-main"><strong>Letztes Update rückgängig machen</strong>
+        <span>Von Version {u.zurueck.von} auf {u.zurueck.nach}{u.zurueck.datum ? ` · ${u.zurueck.datum}` : ''}</span></div>
+      <div className="studio-row-tools"><button type="button" className="secondary"
+        onClick={() => confirm(`Zurück auf Version ${u.zurueck.von}? Danach bitte neu starten.`) && send('wz_update_rueckgaengig', {})}>Rückgängig</button></div>
+    </div>}
+    <details className="wz-update-zugang">
+      <summary>GitHub-Zugang {u.token ? '· hinterlegt' : '· nur für private Repositorys nötig'}</summary>
+      <p className="wz-meta">Solange das Repository privat ist, braucht die Update-Prüfung einen GitHub-Token mit Lesezugriff
+        (github.com › Settings › Developer settings › Fine-grained tokens › Repository „Contents: Read“). Er bleibt nur auf diesem PC.</p>
+      <div className="studio-actions"><input type="password" autoComplete="off" value={token} placeholder={u.token ? 'Neuen Token eingeben …' : 'github_pat_…'}
+        onChange={e => setToken(e.target.value)} aria-label="GitHub-Token" />
+        <button type="button" className="secondary" disabled={!token} onClick={() => { send('wz_update_zugang', { value: token }); setToken('') }}>Speichern</button>
+        {u.token && <button type="button" className="text-button" onClick={() => confirm('GitHub-Token entfernen?') && send('wz_update_zugang', { value: '' })}>Entfernen</button>}</div>
+    </details>
+    <p className="wz-meta">Beim Start prüft Solaris automatisch, ob es ein Update gibt. Du kannst auch sagen: „Such nach Updates“.</p>
+  </div>
+}

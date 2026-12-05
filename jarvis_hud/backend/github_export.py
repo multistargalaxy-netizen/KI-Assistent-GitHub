@@ -6,6 +6,8 @@ Diesen Ordner lädt man mit GitHub Desktop oder git auf GitHub hoch. Wer ihn her
 """
 
 import argparse
+import hashlib
+import time
 import json
 import os
 import re
@@ -255,6 +257,51 @@ def check_file(path, words):
     return False, notes
 
 
+def _repo_aus_git(target):
+    try:
+        text = (target / ".git/config").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    treffer = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?\s", text)
+    return treffer.group(1) if treffer else ""
+
+
+def version_pflegen(target):
+    """version.json pflegen: bei geändertem Programm die letzte Stelle hochzählen (1.1.0 → 1.1.1)."""
+    datei = HUD / "version.json"
+    try:
+        daten = json.loads(datei.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        daten = {}
+    daten.setdefault("version", "1.1.0")
+    daten["repo"] = _repo_aus_git(target) or daten.get("repo", "")
+    daten.setdefault("branch", "main")
+    summe = hashlib.sha256()
+    for folder, dirs, files in os.walk(HUD):
+        dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS and not SKIP_DIR_PATTERN.match(name)
+                         and (Path(folder) / name).relative_to(HUD).as_posix() not in SKIP_PATHS)
+        for name in sorted(files):
+            pfad = Path(folder) / name
+            if SKIP_FILES.search(name) or pfad == datei:
+                continue
+            summe.update(pfad.relative_to(HUD).as_posix().encode())
+            summe.update(hashlib.sha256(pfad.read_bytes()).digest())
+    stand_datei = HUD / ".runtime" / "github-stand.json"
+    try:
+        alt = json.loads(stand_datei.read_text(encoding="utf-8")).get("summe")
+    except (OSError, ValueError):
+        alt = None
+    if alt and alt != summe.hexdigest():
+        teile = [int(x) for x in re.findall(r"\d+", daten["version"])[:3]] + [0, 0, 0]
+        daten["version"] = f"{teile[0]}.{teile[1]}.{teile[2] + 1}"
+    if alt != summe.hexdigest():
+        daten["datum"] = time.strftime("%d.%m.%Y")
+    datei.write_text(json.dumps(daten, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    stand_datei.parent.mkdir(parents=True, exist_ok=True)
+    stand_datei.write_text(json.dumps({"summe": summe.hexdigest(), "version": daten["version"]}), encoding="utf-8")
+    return daten["version"]
+
+
 def launcher_names():
     try:
         files = json.loads((HUD / ".runtime/startdateien.json").read_text(encoding="utf-8")).get("files")
@@ -280,6 +327,8 @@ def main():
                 continue  # vorhandene Git-Geschichte (GitHub Desktop) behalten
             shutil.rmtree(child) if child.is_dir() else child.unlink()
     target.mkdir(parents=True, exist_ok=True)
+    version = version_pflegen(target)
+    print(f"  Version: {version}")
 
     copied, too_big, secret, notes = 0, [], [], []
     words = private_words()
@@ -333,7 +382,7 @@ def main():
     print(f"  {copied} Programmdateien, dazu Installer, Startdateien, README und .gitignore.")
     if too_big:
         print("  Zu groß für GitHub und deshalb weggelassen: " + ", ".join(too_big))
-    report = [f"Export nach {target}", f"Dateien: {copied}", "Zu groß: " + (", ".join(too_big) or "keine"),
+    report = [f"Export nach {target}", f"Version: {version}", f"Dateien: {copied}", "Zu groß: " + (", ".join(too_big) or "keine"),
               "Mit Schlüssel (nicht kopiert): " + (", ".join(secret) or "keine"), "Hinweise:", *notes]
     try:
         REPORT.parent.mkdir(parents=True, exist_ok=True)

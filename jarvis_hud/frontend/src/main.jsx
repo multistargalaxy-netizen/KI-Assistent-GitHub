@@ -14,6 +14,7 @@ import ForgePanel, { BuilderCard } from './ForgePanel.jsx'
 import VoiceOnboarding, { Readout, ShutdownConfirm } from './VoiceOnboarding.jsx'
 import WorkspacePanel from './WorkspacePanel.jsx'
 import StudioPanel, { STUDIO_SECTIONS, StudioStatus, uploadFile } from './StudioPanel.jsx'
+import { UpdateFenster, UpdatePanel } from './Werkzeuge.jsx'
 import { useUiSprache } from './Werkzeuge.jsx'
 import { installSelectSkin } from './selectSkin.js'
 
@@ -173,6 +174,8 @@ function NamePicker({ identity, send, first, onClose, onPreview, reactorDesign, 
   const [color, setColor] = useState(identity.chosen ? identity.farbe ?? null : null)
   const [background, setBackground] = useState(identity.chosen ? identity.hintergrund ?? 'stadt' : 'stadt')
   const [backgroundTouched, setBackgroundTouched] = useState(identity.chosen)
+  // Designfarbe (wie unter Einstellungen › Oberfläche & Module) schon bei der Einrichtung wählbar.
+  const [akzent, setAkzent] = useState(identity.akzentfarbe ?? null)
   const suggestion = (identity.suggestions ?? []).find(item => item.name === pick)
   // Beim Anklicken eines Namens den passenden Hintergrund vorschlagen (solange nicht selbst gewählt).
   useEffect(() => {
@@ -186,7 +189,7 @@ function NamePicker({ identity, send, first, onClose, onPreview, reactorDesign, 
   else if (ownColor.current === null) ownColor.current = themeColorOf(suggestion?.logo ?? identity.logo, identity.chosen ? identity.farbe : null) || '#39c6f0'
   const shownColor = color ?? (own.trim() ? ownColor.current : null)
   const identityColor = toHex(themeColorOf(previewLogo, shownColor))
-  const palette = reactorColors(pickedReactor, identityColor, identity.akzentfarbe)
+  const palette = reactorColors(pickedReactor, identityColor, akzent)
   useEffect(() => {
     if (pick || own.trim()) onPreview({ reactor: pickedReactor, color: identityColor, background })
     else onPreview(null)
@@ -204,7 +207,7 @@ function NamePicker({ identity, send, first, onClose, onPreview, reactorDesign, 
   }, [])
   function saveIdentity(avatar) {
     const logo = own.trim() ? ownLogo : suggestion?.logo
-    const sent = send('identity_set', { name: value, logo, farbe: own.trim() ? shownColor : color, hintergrund: background, ...avatar })
+    const sent = send('identity_set', { name: value, logo, farbe: own.trim() ? shownColor : color, hintergrund: background, akzentfarbe: akzent, ...avatar })
     if (sent) {
       if (first) onSaveReactor(pickedReactor)
       onClose()
@@ -277,7 +280,10 @@ function NamePicker({ identity, send, first, onClose, onPreview, reactorDesign, 
     </div>
     </div>
     {first && <AvatarSettings active={appearanceStep} identity={identity} palette={palette}
-      hologramChoices={<ReactorDesignChoices value={pickedReactor} onChange={setPickedReactor} color={identityColor} customColor={identity.akzentfarbe} />}
+      hologramChoices={<>
+        <ReactorDesignChoices value={pickedReactor} onChange={setPickedReactor} color={identityColor} customColor={akzent} />
+        <AppearanceColor selected={akzent} color={toHex(akzent) || identityColor} onSelect={setAkzent} />
+      </>}
       onSave={saveIdentity} backLabel="Zurück" onBack={() => {
         setAppearanceStep(false)
         requestAnimationFrame(() => nameStep.current?.focus())
@@ -359,7 +365,7 @@ const SEARCH_WORDS = {
   'studio:transkript': 'transkribieren abschreiben audio video text', 'studio:kalender': 'kalender termine notizen tag', 'studio:agenten': 'agenten baukasten agent workflow',
   'studio:apis': 'api befehle schnittstelle webhook', 'studio:dienste': 'google gmail drive youtube x twitter facebook bitbucket tuya video sftp dienste konten',
   'studio:bedeutung': 'bedeutung semantisch suche embeddings', 'studio:profile': 'profile profil umschalten', 'studio:ordner': 'ordner gespräche sortieren',
-  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
+  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
   'settings:appearance': 'farbe farbauswahl akzentfarbe hologramm kern reaktor avatar gesicht aussehen auge design größe skalierung oberfläche hand tracking lernen bildschirm monitor fernseher auflösung zoom', 'work:notes': 'notiz', 'work:templates': 'prompt vorlage', 'work:history': 'verlauf',
 }
 const STUDIO_GROUPS = {
@@ -373,7 +379,7 @@ const STUDIO_GROUPS = {
 }
 const studioTab = section => Object.keys(STUDIO_GROUPS).find(key => STUDIO_GROUPS[key].includes(section)) ?? 'studio'
 const groupSections = tab => Object.fromEntries((STUDIO_GROUPS[tab] ?? []).map(id => [id, STUDIO_SECTIONS[id]]))
-const SETTINGS_SECTIONS = { model: 'KI-Modell', audio: 'Stimme & Audio', appearance: 'Oberfläche & Module' }
+const SETTINGS_SECTIONS = { model: 'KI-Modell', audio: 'Stimme & Audio', appearance: 'Oberfläche & Module', update: 'Update' }
 const WORK_SECTIONS = { notes: 'Notizbuch', templates: 'Prompt-Vorlagen', history: 'Chatverlauf' }
 const SEARCH_ENTRIES = [
   ...NAV_ORDER.map(tab => ({ tab, label: NAVIGATION[tab][0], path: groupOf(tab), words: SEARCH_WORDS[tab] })),
@@ -1349,8 +1355,11 @@ function App() {
           {diagnostics.notes?.map(note => <p key={note}>{note}</p>)}
           {diagnostics.repairs?.map(repair => <p key={repair.checkpoint}>{repair.text} Git {repair.checkpoint}</p>)}
           {evolve.undo && diagnostics.undo && DESKTOP && <button className="secondary" onClick={() => send('evolve_undo', {})}>Undo Upgrade</button>}
+          {wz.update?.verfuegbar && <p>Update auf Version {wz.update.neu} verfügbar ·{' '}
+            <button type="button" className="text-button" onClick={() => mergeWz({ bereich: 'update', fenster: true })}>Anzeigen</button></p>}
         </div>
       </details>}
+      <UpdateFenster wz={wz} send={send} />
         <PersonPicker people={voiceSettings?.people} person={identity.person} onPick={person => send('person_select', { person })} />
         {DESKTOP && <ScreenPicker screens={screens} onMove={moveScreen} compact />}
         {DESKTOP && <div className="window-buttons">
@@ -1456,6 +1465,7 @@ function App() {
                         <button type="button" className="secondary" onClick={() => openTab('voice')}>Stimmprobe & Voice-Lock</button>
                       </div>
                     </>}
+                    {settingsSection === 'update' && <UpdatePanel wz={wz} send={send} />}
                     {settingsSection === 'appearance' && <>
                       <AppearanceColor key={identity.akzentfarbe ?? accent} selected={identity.akzentfarbe} color={accent}
                         disabled={!connected || !identity.loaded || !identity.chosen} onSelect={color => {

@@ -6,6 +6,7 @@ D Online-Dienste · E Programm (Profile, Ordner, Sicherung, Oberflächensprache)
 """
 
 import asyncio
+from contextlib import suppress
 import base64
 import logging
 import re
@@ -99,6 +100,8 @@ async def handle(session, message):
 async def _handle(session, art, m):
     from studio.core import STUDIO, extract_text
     from studio.extras import KNOWLEDGE, SCHEDULER
+
+    import aktualisierung
 
     melden = lambda text: session.send("studio_notice", text=text)
 
@@ -481,9 +484,91 @@ async def _handle(session, art, m):
             raise ValueError("Für dieses System ist kein Koppeln nötig.")
         await melden(text)
         await _smarthome_senden(session, neu=True)
+    # ---------------- Update von GitHub
+    elif art == "update_status":
+        await senden(session, "update", **await asyncio.to_thread(aktualisierung.status))
+    elif art == "update_pruefen":
+        await senden(session, "update", pruefung=True, fehler=None)
+        try:
+            info = await asyncio.wait_for(aktualisierung.pruefen(), 20)
+        except Exception as problem:
+            await senden(session, "update", pruefung=False, fehler=str(problem) or "GitHub ist gerade nicht erreichbar.")
+            return
+        _UPDATE["info"] = info
+        await senden(session, "update", pruefung=False, **info, **await asyncio.to_thread(aktualisierung.status))
+        if not info["verfuegbar"]:
+            await melden(f"Solaris ist aktuell (Version {info['aktuell']}).")
+    elif art == "update_ueberspringen":
+        _UPDATE["uebersprungen"] = (_UPDATE["info"] or {}).get("neu")
+        await senden(session, "update", fenster=False)
+    elif art == "update_ausfuehren":
+        async def fortschritt(prozent, schritt):
+            await senden(session, "update", laeuft=prozent, schritt=schritt, fehler=None)
+
+        await senden(session, "update", fenster=True, laeuft=0, schritt="Starte …", fertig=None, fehler=None)
+        try:
+            ergebnis = await aktualisierung.ausfuehren(str(m.get("version") or ""), fortschritt)
+        except Exception as problem:
+            LOGGER.warning("Update fehlgeschlagen", exc_info=True)
+            await senden(session, "update", laeuft=None, fehler=f"Update fehlgeschlagen: {problem}. Es wurde nichts verändert "
+                                                                  "oder alles zurückgesetzt.")
+            return
+        if not ergebnis["dateien"]:
+            await senden(session, "update", laeuft=None, fertig={"ohne": True, **ergebnis}, verfuegbar=False)
+            return
+        _UPDATE["info"] = None
+        await senden(session, "update", laeuft=None, fertig=ergebnis, verfuegbar=False,
+                     **await asyncio.to_thread(aktualisierung.status))
+        with suppress(Exception):
+            session.voice.announce(session, f"Das Update auf Version {ergebnis['version']} ist installiert. Bitte starte mich neu, "
+                                            "damit die Änderungen wirksam werden.", "de")
+    elif art == "update_rueckgaengig":
+        plan = await aktualisierung.rueckgaengig()
+        await senden(session, "update", fertig={"zurueck": True, "version": plan.get("von")}, fenster=True, laeuft=None,
+                     **await asyncio.to_thread(aktualisierung.status))
+    elif art == "update_zugang":
+        from studio.extras import SECRETS_STORE
+
+        await asyncio.to_thread(SECRETS_STORE.save, "GITHUB_TOKEN", str(m.get("value") or "").strip())
+        await senden(session, "update", **await asyncio.to_thread(aktualisierung.status))
+        await melden("GitHub-Zugang gespeichert." if m.get("value") else "GitHub-Zugang entfernt.")
+    elif art == "update_neustart":
+        await session.send("desktop_restart_ready")
     elif art == "status":
         await senden(session, "ui", sprache=einstellungen()["ui_sprache"],
                      texte=programm.ui_cache(einstellungen()["ui_sprache"]) if einstellungen()["ui_sprache"] != "de" else {})
+
+
+_UPDATE = {"info": None, "angesagt": False, "uebersprungen": None, "gemeldet": False}
+
+
+async def update_beim_start(session):
+    """Nach dem Systemcheck: frisch eingespieltes Update melden, sonst einmal pro Start auf GitHub nachsehen."""
+    import aktualisierung
+
+    if not _UPDATE["gemeldet"]:
+        _UPDATE["gemeldet"] = True
+        if frisch := await asyncio.to_thread(aktualisierung.frisch_aktualisiert):
+            await senden(session, "update", fenster=True, aktuell=frisch["nach"], verfuegbar=False, laeuft=None,
+                         fertig={"angekommen": True, "version": frisch["nach"], "von": frisch.get("von")})
+            with suppress(Exception):
+                session.voice.announce(session, f"Das Update ist abgeschlossen. Ich bin jetzt auf dem neuesten Stand, "
+                                                f"Version {frisch['nach']}.", "de")
+            return
+    try:
+        if _UPDATE["info"] is None:
+            _UPDATE["info"] = await asyncio.wait_for(aktualisierung.pruefen(), 15)
+    except Exception:
+        LOGGER.info("Update-Prüfung beim Start übersprungen", exc_info=True)
+        return
+    info = _UPDATE["info"]
+    zeigen = info["verfuegbar"] and _UPDATE["uebersprungen"] != info["neu"]
+    await senden(session, "update", **info, fenster=zeigen, beim_start=True)
+    if zeigen and not _UPDATE["angesagt"]:
+        _UPDATE["angesagt"] = True
+        with suppress(Exception):
+            session.voice.announce(session, f"Hinweis: Es gibt ein Update auf Version {info['neu']}. Du kannst es jetzt "
+                                            "ausführen oder überspringen.", "de")
 
 
 async def _smarthome_senden(session, neu=False):

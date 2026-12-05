@@ -1644,6 +1644,10 @@ class Session:
         await self.send("startup_diagnostics", **state)
         if state.get("undo"):
             await self.send("evolve_state", phase="ready", undo=True)
+        if self.desktop and not getattr(self, "remote", False):
+            import werkzeuge
+
+            asyncio.create_task(werkzeuge.update_beim_start(self))
 
     def offer_repair(self, error):
         # Code-Fehler (nicht fehlende Hardware oder Netz) werden gesammelt und ab der Schwelle gesammelt repariert.
