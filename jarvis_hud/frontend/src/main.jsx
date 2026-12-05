@@ -567,16 +567,19 @@ function LocalClock() {
   </div>
 }
 
+// Telemetrie-Ausschlag: immer Gelb → Orange → Rot nach Wert, unabhängig von der Designfarbe
+const heatColor = value => 'hsl(' + Math.round(54 - 54 * Math.max(0, Math.min(100, value || 0)) / 100) + ' 100% 52%)'
 function Meter({ label, percent, detail, samples = [], gold }) {
   const valid = Number.isFinite(percent)
+  const reading = Math.max(0, Math.min(100, valid ? percent : 0))
   return (
-    <div className={'meter' + (gold ? ' gold' : '')} style={{ '--reading': Math.max(0, Math.min(100, valid ? percent : 0)) + '%' }}>
+    <div className={'meter heat-meter' + (gold ? ' gold' : '')} style={{ '--reading': reading + '%', '--heat': heatColor(reading) }}>
       <div className="meter-top"><span>{label}</span><strong>{valid ? <><AnimatedValue value={percent} /> %</> : '—'}</strong></div>
       <div className="track" role={valid ? 'meter' : undefined} aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={valid ? percent : undefined}>
-        <div style={{ width: (valid ? Math.max(0, Math.min(100, percent)) : 0) + '%' }} />
+        <div className="heat-fill" style={{ width: reading + '%', backgroundSize: (reading > 0 ? 10000 / reading : 100) + '% 100%' }} />
       </div>
       <div className="meter-trend" aria-hidden="true">
-        {samples.map((sample, index) => <i key={index} style={{ '--sample': Math.max(5, Math.min(100, sample)) + '%' }} />)}
+        {samples.map((sample, index) => <i key={index} style={{ '--sample': Math.max(5, Math.min(100, sample)) + '%', '--sample-heat': heatColor(sample) }} />)}
       </div>
       <div className="meter-note">{detail}</div>
     </div>
@@ -810,6 +813,13 @@ function App() {
   useEffect(() => {
     try { localStorage.setItem('jarvis-rail-compact', railCompact ? '1' : '0') } catch { /* Speicher nicht verfügbar */ }
   }, [railCompact])
+  const [closedAreas, setClosedAreas] = useState(() => {
+    try { const saved = JSON.parse(localStorage.getItem('solaris-menue-zu')); return Array.isArray(saved) ? saved : [] } catch { return [] }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('solaris-menue-zu', JSON.stringify(closedAreas)) } catch { /* Speicher nicht verfügbar */ }
+  }, [closedAreas])
+  const toggleArea = area => setClosedAreas(list => list.includes(area) ? list.filter(item => item !== area) : [...list, area])
   useEffect(() => {
     const open = event => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
@@ -1458,10 +1468,21 @@ function App() {
             openArea(next)
           }}>
           {AREAS.map(([area, label, icon]) => <React.Fragment key={area}>
-            <div className="v1-group" role="presentation">
-              <button type="button" role="tab" id={'area-' + area} data-icon={icon} aria-selected={currentEntry.area === area} title={label}
-                aria-controls="v1-module" tabIndex={currentEntry.area === area ? 0 : -1} onClick={() => openArea(area)}>
-                <div className="deck-nav-icon"><DeckIcon name={icon} /></div><span>{label}</span></button>
+            <div className="v1-group" role="presentation" data-open={area !== 'start' && !closedAreas.includes(area) || undefined}>
+              <div className="v1-area-row">
+                <button type="button" role="tab" id={'area-' + area} data-icon={icon} aria-selected={currentEntry.area === area} title={label}
+                  aria-controls="v1-module" tabIndex={currentEntry.area === area ? 0 : -1} onClick={() => openArea(area)}>
+                  <div className="deck-nav-icon"><DeckIcon name={icon} /></div><span>{label}</span>
+                  {area !== 'start' && <em className="v1-count">{MENU_ENTRIES.filter(entry => entry.area === area).length}</em>}</button>
+                {area !== 'start' && <button type="button" className="v1-fold" tabIndex={-1} aria-expanded={!closedAreas.includes(area)}
+                  title={closedAreas.includes(area) ? label + ' aufklappen' : label + ' zuklappen'} onClick={() => toggleArea(area)}>
+                  {closedAreas.includes(area) ? '▸' : '▾'}</button>}
+              </div>
+              {area !== 'start' && !closedAreas.includes(area) && <div className="v1-subs" role="presentation">
+                {MENU_ENTRIES.filter(entry => entry.area === area).map(entry => <button key={entry.key} type="button" className="v1-sub"
+                  tabIndex={-1} title={label + ' › ' + entry.label} aria-current={currentKey === entry.key ? 'page' : undefined}
+                  onClick={() => openEntry(entry)}><span>{favorites.includes(entry.key) ? '★ ' : ''}{entry.label}</span></button>)}
+              </div>}
             </div>
             {area === 'start' && favorites.length > 0 && <div className="v1-group v1-favorites" role="presentation">
               <span className="v1-group-title" aria-hidden="true">Favoriten</span>

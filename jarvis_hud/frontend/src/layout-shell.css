@@ -654,3 +654,46 @@
 .flight-deck .uebersicht-zeile.ampel-rot .studio-row-main span { color: #ff9a8a; }
 .flight-deck .uebersicht-zeile.ampel-orange .studio-row-main span { color: #ffc46b; }
 .flight-deck .uebersicht-zeile.ampel-gruen .studio-row-main span { color: #7ee2a8; }
+
+
+/* Telemetrie: Ausschlag immer Gelb → Orange → Rot, egal welche Designfarbe */
+.flight-deck .meter.heat-meter .track > div.heat-fill,
+.meter.heat-meter .track > div.heat-fill {
+  background: linear-gradient(90deg, #ffe02a 0%, #ffb11a 35%, #ff7a12 65%, #ff2a1a 100%) !important;
+  background-repeat: no-repeat !important;
+  box-shadow: 0 0 8px var(--heat) !important;
+}
+.flight-deck .meter.heat-meter .meter-top strong,
+.meter.heat-meter .meter-top strong { color: var(--heat) !important; text-shadow: 0 0 6px color-mix(in srgb, var(--heat) 45%, transparent); }
+.flight-deck .meter.heat-meter .meter-trend i,
+.meter.heat-meter .meter-trend i { background: linear-gradient(0deg, #0000, var(--sample-heat, var(--heat))) !important; }
+
+/* Menüleiste links: alle Unterpunkte direkt sichtbar, Bereiche auf-/zuklappbar */
+.flight-deck .workspace-main.v1-grid:not([data-rail=compact]) { --rail-w: clamp(205px, 15vw, 260px); }
+.flight-deck .workspace-main.v1-grid .v1-area-row { display: flex; align-items: stretch; gap: .15rem; }
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-area-row > button[role=tab] { flex: 1 1 auto; min-width: 0; }
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-count {
+  margin-left: auto; padding: 0 .35rem; border: 1px solid #2f7ca866; border-radius: 8px;
+  font: 600 .58rem var(--mono); font-style: normal; color: #7fb9d6;
+}
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-fold {
+  flex: 0 0 22px; width: 22px; min-height: 0; padding: 0; justify-content: center; color: #7fb9d6; font-size: .7rem;
+}
+.flight-deck .workspace-main.v1-grid .v1-subs {
+  display: grid; gap: 1px; margin: .1rem 0 .35rem 1.15rem; padding-left: .45rem; border-left: 1px solid #1d5f86a8;
+}
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-sub {
+  min-height: 24px; padding: .12rem .4rem; font-size: .68rem; font-weight: 500; color: #8fc3dd; letter-spacing: .01em;
+}
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs .v1-sub[aria-current=page] {
+  color: #f3c467; background: #3a2a0e55; box-shadow: inset 2px 0 #e0a640;
+}
+.flight-deck .workspace-main.v1-grid .v1-group[data-open] > .v1-area-row > button[role=tab] { color: #d7f0ff; }
+.flight-deck .workspace-main.v1-grid[data-rail=compact] :is(.v1-subs, .v1-fold, .v1-count) { display: none; }
+@media (max-width: 1180px) {
+  .flight-deck .workspace-main.v1-grid:not([data-rail=compact]) { --rail-w: 190px; }
+}
+@media (max-width: 860px) {
+  .flight-deck .workspace-main.v1-grid:not([data-rail=compact]) { --rail-w: 66px; }
+  .flight-deck .workspace-main.v1-grid :is(.v1-subs, .v1-fold, .v1-count) { display: none; }
+}
