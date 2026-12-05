@@ -1,6 +1,16 @@
 ﻿# Startet den grafischen Installer. Scheitert er (egal warum), wird der Fehler in
 # "installer-fehler.txt" gespeichert und die Installation im normalen Textfenster gestartet.
 $root = Split-Path -Parent $PSScriptRoot
+# Wird PowerShell "versteckt" gestartet, würde Windows sonst auch das erste Fenster (den Installer)
+# versteckt öffnen. Ein erster ShowWindow-Aufruf auf die Konsole verbraucht diese Vorgabe.
+try {
+    Add-Type -Namespace KI -Name Fenster -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle, int mode);
+'@
+    $konsole = [KI.Fenster]::GetConsoleWindow()
+    [void][KI.Fenster]::ShowWindow($konsole, 0)
+} catch {}
 $params = @{}
 if ($args -contains '-NurCPU') { $params['NurCPU'] = $true }
 if ($args -contains '-OhneDenkmodell') { $params['OhneDenkmodell'] = $true }

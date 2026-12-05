@@ -343,4 +343,9 @@ $Form.Add_FormClosing({
 
 Seite-Willkommen
 $Form.Add_Shown({ $Form.Activate() })
+# Sicherheitshalber ausdrücklich sichtbar machen (falls Windows das Fenster versteckt starten wollte)
+$Form.Add_Load({
+    try { [void][KI.Fenster]::ShowWindow($Form.Handle, 5) } catch {}
+    $Form.TopMost = $true; $Form.TopMost = $false
+})
 [void]$Form.ShowDialog()
