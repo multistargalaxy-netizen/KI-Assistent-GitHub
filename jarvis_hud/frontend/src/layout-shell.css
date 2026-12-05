@@ -697,3 +697,13 @@
   .flight-deck .workspace-main.v1-grid:not([data-rail=compact]) { --rail-w: 66px; }
   .flight-deck .workspace-main.v1-grid :is(.v1-subs, .v1-fold, .v1-count) { display: none; }
 }
+
+/* „Start“ bleibt beim Scrollen der Menüleiste immer oben sichtbar */
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs > .v1-group:first-child {
+  position: sticky; top: 0; z-index: 3;
+  background: linear-gradient(180deg, #04111d 85%, #04111d00);
+  padding-bottom: .25rem;
+}
+.flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs > .v1-group:first-child button[role=tab] {
+  border-color: #2f7ca899; background: #0a2740cc; color: #e2f8ff; font-weight: 700;
+}

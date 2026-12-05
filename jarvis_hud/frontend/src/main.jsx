@@ -819,6 +819,9 @@ function App() {
   useEffect(() => {
     try { localStorage.setItem('solaris-menue-zu', JSON.stringify(closedAreas)) } catch { /* Speicher nicht verfügbar */ }
   }, [closedAreas])
+  useEffect(() => {
+    requestAnimationFrame(() => document.querySelector('.v1-rail .v1-sub[aria-current=page]')?.scrollIntoView({ block: 'nearest' }))
+  }, [tab, studioSection, closedAreas])
   const toggleArea = area => setClosedAreas(list => list.includes(area) ? list.filter(item => item !== area) : [...list, area])
   useEffect(() => {
     const open = event => {
@@ -1472,7 +1475,7 @@ function App() {
               <div className="v1-area-row">
                 <button type="button" role="tab" id={'area-' + area} data-icon={icon} aria-selected={currentEntry.area === area} title={label}
                   aria-controls="v1-module" tabIndex={currentEntry.area === area ? 0 : -1} onClick={() => openArea(area)}>
-                  <div className="deck-nav-icon"><DeckIcon name={icon} /></div><span>{label}</span>
+                  <div className="deck-nav-icon"><DeckIcon name={icon} /></div><span>{area === 'start' ? '⌂ Start' : label}</span>
                   {area !== 'start' && <em className="v1-count">{MENU_ENTRIES.filter(entry => entry.area === area).length}</em>}</button>
                 {area !== 'start' && <button type="button" className="v1-fold" tabIndex={-1} aria-expanded={!closedAreas.includes(area)}
                   title={closedAreas.includes(area) ? label + ' aufklappen' : label + ' zuklappen'} onClick={() => toggleArea(area)}>
