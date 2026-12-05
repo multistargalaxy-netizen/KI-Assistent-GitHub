@@ -6,7 +6,11 @@ rem Standard: grafischer Installer in einem Fenster (Willkommen, Fortschritt, Ab
 rem "Installieren.bat -Konsole" startet die Installation wie frueher im Textfenster.
 if /i "%~1"=="-Konsole" goto konsole
 if not exist "%~dp0installer\start.ps1" goto konsole
-start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0installer\start.ps1" %*
+rem Das Fenster ohne schwarzes Konsolenfenster starten (auch mit Windows-Terminal unter Windows 11)
+set "KI_START=%~dp0installer\start.ps1"
+set "KI_ARGS=%*"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell.exe -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File \"' + $env:KI_START + '\" ' + $env:KI_ARGS)"
+if errorlevel 1 goto konsole
 exit /b 0
 
 :konsole
