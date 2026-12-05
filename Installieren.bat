@@ -5,10 +5,9 @@ cd /d "%~dp0"
 rem Standard: grafischer Installer in einem Fenster (Willkommen, Fortschritt, Abschluss).
 rem "Installieren.bat -Konsole" startet die Installation wie frueher im Textfenster.
 if /i "%~1"=="-Konsole" goto konsole
-if exist "%~dp0installer\oberflaeche.ps1" (
-  start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0installer\oberflaeche.ps1" %*
-  exit /b 0
-)
+if not exist "%~dp0installer\start.ps1" goto konsole
+start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0installer\start.ps1" %*
+exit /b 0
 
 :konsole
 if /i "%~1"=="-Konsole" shift

@@ -201,8 +201,8 @@ function Seite-Ende([bool]$Erfolg, [string]$Meldung) {
             $Zeilen[$script:Aktuell - 1].ForeColor = $Rot
         }
         $Detail.Height = 56
-        $Detail.Text = $Meldung + "`n„Erneut versuchen“ überspringt fertige Schritte. Klappt es im Fenster nicht, " +
-                       "startet „Im Textfenster ausführen“ die Installation wie früher in der normalen Konsole."
+        $Detail.Text = $Meldung + "`n»Erneut versuchen« überspringt fertige Schritte. Klappt es im Fenster nicht, " +
+                       "startet »Im Textfenster ausführen« die Installation wie früher in der normalen Konsole."
         $Detail.ForeColor = $Hell
         $Protokoll.Visible = $true
         $KnopfLinks.Text = 'Erneut versuchen'
@@ -307,7 +307,7 @@ $Form.Add_FormClosing({
     param($quelle, $e)
     if ($script:Seite -eq 'laeuft' -and $script:Prozess -and -not $script:Prozess.HasExited) {
         $antwort = [System.Windows.Forms.MessageBox]::Show(
-            "Die Installation läuft noch.`nWirklich abbrechen? Sie können sie später mit „Installieren.bat“ fortsetzen.",
+            "Die Installation läuft noch.`nWirklich abbrechen? Sie können sie später mit »Installieren.bat« fortsetzen.",
             'Installation abbrechen?', 'YesNo', 'Question')
         if ($antwort -ne 'Yes') { $e.Cancel = $true; return }
         $Timer.Stop()
