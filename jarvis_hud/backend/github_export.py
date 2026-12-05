@@ -97,41 +97,92 @@ start "" "%~dp0jarvis_hud\\Python\\pythonw.exe" -B "%~dp0run_jarvis.py" %*
 
 README = """# KI-Assistent
 
-Ein lokaler KI-Assistent für Windows im HUD-Stil – mit Sprachsteuerung, Gedächtnis, Lernbuch,
-3D-Viewer, Web-Recherche und der Fähigkeit, sich selbst neue Fähigkeiten zu bauen und Fehler zu reparieren.
-Beim ersten Start geben Sie Ihrem Assistenten einen eigenen Namen, ein Logo, eine Farbe und einen Hintergrund.
-Er versteht und spricht rund 40 Sprachen – Sie wählen selbst, welche benutzt werden; passende Stimmen lädt er nach.
+Ein lokaler KI-Assistent für Windows im HUD-Stil. Er läuft komplett auf Ihrem eigenen PC,
+hört auf Ihre Stimme, antwortet mit eigener Stimme und lernt dazu.
 
-## Installation
+Entwickelt von **Team Roland und Kati**.
 
-1. Oben rechts auf **Code → Download ZIP** klicken (oder mit Git klonen) und an einen Ort mit
-   mindestens **30 GB** freiem Platz entpacken – am besten auf eine SSD, Pfad ohne Sonderzeichen.
-2. **`Installieren.bat`** doppelklicken. Der Installer lädt alles Nötige in diesen Ordner:
-   Python 3.12 mit allen Paketen, PyTorch (mit NVIDIA-Grafikkarte oder ohne), Node, Git, einen Browser
-   für die Web-Recherche, Ollama mit einem passenden Denkmodell sowie Spracherkennung und Stimmen.
-   Das dauert je nach Internet 15 bis 60 Minuten.
-3. **`KI-Assistent.exe`** starten und Name, Logo, Farbe und Hintergrund wählen.
-4. Die Sprach-Einrichtung durchgehen: Name, Anrede, **Sprachen** (Hauptsprache und bis zu 5 weitere –
-   nur diese werden erkannt und gesprochen), Stimme, Mikrofon.
+---
 
-Bricht die Installation ab, einfach `Installieren.bat` erneut starten – fertige Schritte werden übersprungen.
-Erscheint kein Installer-Fenster oder klappt es dort nicht, **`Installieren (Textfenster).bat`** starten –
-das ist derselbe Installer im normalen Textfenster.
-Optionen: `Installieren.bat -NurCPU` (ohne Grafikkarte), `Installieren.bat -OhneDenkmodell`.
+## Was er kann
+
+- **Eigener Name und eigenes Design:** Beim ersten Start geben Sie ihm einen Namen und wählen Logo, Farbe und Hintergrund.
+- **Sprachsteuerung:** Er hört auf seinen Namen, versteht gesprochene Befehle und antwortet mit Stimme.
+- **Viele Sprachen:** Sie wählen eine Hauptsprache und bis zu 5 weitere (rund 40 stehen zur Auswahl).
+  Nur diese werden erkannt und gesprochen. Passende Stimmen lädt er selbst nach.
+- **Eigene Stimme:** Auf Wunsch spricht er nach einer kurzen Sprachprobe mit Ihrer eigenen Stimme.
+- **Mehrere Personen:** Alle nutzen dasselbe Wissen, private Dinge bleiben pro Person getrennt.
+- **Gedächtnis und Lernbuch:** Er merkt sich, was Sie ihm sagen, und lernt Neues dazu.
+- **Werkstatt:** Er kann sich auf Wunsch neue Fähigkeiten selbst bauen.
+- **Selbstheilung:** Er sammelt Fehler, meldet sie und repariert sich im Hintergrund.
+- **Schlafmodus:** Komplett stumm, Aufgaben laufen im Hintergrund weiter.
+- **Web-Recherche, 3D-Viewer, Erinnerungen, Timer** und mehr.
 
 ## Voraussetzungen
 
-- Windows 10 oder 11, 64 Bit, Internet für die Installation
-- Empfohlen: NVIDIA-Grafikkarte mit mindestens 8 GB Speicher; ab 24 GB lädt der Installer das große Denkmodell
+| | Mindestens | Empfohlen |
+|---|---|---|
+| System | Windows 10 oder 11, 64 Bit | Windows 11 |
+| Freier Speicher | 30 GB | SSD mit 50 GB |
+| Grafikkarte | – (läuft auch ohne, dann langsamer) | NVIDIA mit 8 GB oder mehr |
+| Internet | nur für die Installation | |
+
+Ab 24 GB Grafikspeicher lädt der Installer automatisch das große, klügere Denkmodell.
+
+## Installation
+
+Diese Anleitung gibt es auch als **`Anleitung.txt`** im Ordner.
+
+1. Oben auf **Code → Download ZIP** klicken.
+2. Die ZIP in einen Ordner mit genug Platz **entpacken**, z. B. `D:\\KI-Assistent`
+   (am besten ohne Umlaute und Sonderzeichen im Pfad).
+3. **`Installieren.bat`** doppelklicken.
+   - Zeigt Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen → Trotzdem ausführen**.
+   - Es öffnet sich das Installer-Fenster: **„Installation starten“** klicken.
+4. Warten, bis alle 10 Schritte grün sind (15–60 Minuten, je nach Internet).
+   Bei großen Downloads sehen Sie den Fortschritt in Prozent.
+5. **„Assistent jetzt starten“** klicken – oder später **`KI-Assistent.exe`** doppelklicken.
+
+### Wenn das Installer-Fenster nicht erscheint oder hängt
+
+Starten Sie **`Installieren (Textfenster).bat`**. Das ist derselbe Installer im normalen Textfenster.
+Bricht die Installation ab, einfach erneut starten – fertige Schritte werden übersprungen.
+
+Optionen (für beide Installer): `-NurCPU` (ohne Grafikkarte), `-OhneDenkmodell` (Denkmodell später laden).
+
+## Erster Start
+
+1. **Name und Design** wählen – einer der Vorschläge oder ein eigener Name.
+2. **Einrichtung** durchgehen: Ihr Name und Ihre Anrede, **Sprachen**, Stimme, Mikrofon kalibrieren.
+3. Optional **Stimme einlernen**, damit er nur auf Sie hört, und eine **Sprachprobe** für die eigene Stimme aufnehmen.
+
+Alles lässt sich später unter **Einstellungen** ändern.
+
+## Aktualisieren
+
+Neue ZIP herunterladen, in denselben Ordner entpacken und die alten Dateien überschreiben.
+Danach `Installieren.bat` noch einmal starten – das geht schnell, weil nur Fehlendes ergänzt wird.
+Ihre Daten (Gespräche, Gedächtnis, Stimme) liegen im Unterordner `.runtime` und bleiben erhalten.
+
+## Entfernen
+
+Den Assistenten schließen und den ganzen Ordner löschen. Es wird nichts systemweit installiert
+(außer ggf. der Microsoft-Anzeige-Laufzeit WebView2, die Windows meist schon mitbringt).
+
+## Probleme?
+
+| Problem | Lösung |
+|---|---|
+| Beim Doppelklick passiert nichts | `Installieren (Textfenster).bat` starten |
+| Installation bricht ab | Einfach erneut starten; Details stehen in `installieren.log` |
+| „Zu wenig Platz“ | Auf ein Laufwerk mit mindestens 30 GB freiem Platz entpacken |
+| Assistent startet nach einem Selbst-Upgrade nicht | `KI-Assistent Notfall-Rueckgaengig.bat` starten |
+| Er hört nicht | Unter Einstellungen das Mikrofon neu kalibrieren |
 
 ## Datenschutz
 
 Alles läuft lokal. Gespräche, Gedächtnis, Stimm-Signaturen und Anmeldungen bleiben auf Ihrem PC
 (Unterordner `.runtime` bzw. Ihr Windows-Benutzerprofil) und werden nie hochgeladen.
-
-## Notfall
-
-Startet der Assistent nach einem Selbst-Upgrade nicht mehr: `KI-Assistent Notfall-Rueckgaengig.bat`.
 
 ## Team
 
@@ -258,6 +309,9 @@ def main():
     (target / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
     (target / ".gitattributes").write_text(GITATTRIBUTES, encoding="utf-8")
     (target / "README.md").write_text(README, encoding="utf-8")
+    # Dieselbe Anleitung als Textdatei – öffnet sich unter Windows per Doppelklick im Editor
+    anleitung = re.sub(r"\*\*|`", "", README)
+    (target / "Anleitung.txt").write_text(anleitung, encoding="utf-8-sig", newline="\r\n")
 
     print(f"\nFertig: {target}")
     print(f"  {copied} Programmdateien, dazu Installer, Startdateien, README und .gitignore.")

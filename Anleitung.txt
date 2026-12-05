@@ -1,0 +1,98 @@
+﻿# KI-Assistent
+
+Ein lokaler KI-Assistent für Windows im HUD-Stil. Er läuft komplett auf Ihrem eigenen PC,
+hört auf Ihre Stimme, antwortet mit eigener Stimme und lernt dazu.
+
+Entwickelt von Team Roland und Kati.
+
+---
+
+## Was er kann
+
+- Eigener Name und eigenes Design: Beim ersten Start geben Sie ihm einen Namen und wählen Logo, Farbe und Hintergrund.
+- Sprachsteuerung: Er hört auf seinen Namen, versteht gesprochene Befehle und antwortet mit Stimme.
+- Viele Sprachen: Sie wählen eine Hauptsprache und bis zu 5 weitere (rund 40 stehen zur Auswahl).
+  Nur diese werden erkannt und gesprochen. Passende Stimmen lädt er selbst nach.
+- Eigene Stimme: Auf Wunsch spricht er nach einer kurzen Sprachprobe mit Ihrer eigenen Stimme.
+- Mehrere Personen: Alle nutzen dasselbe Wissen, private Dinge bleiben pro Person getrennt.
+- Gedächtnis und Lernbuch: Er merkt sich, was Sie ihm sagen, und lernt Neues dazu.
+- Werkstatt: Er kann sich auf Wunsch neue Fähigkeiten selbst bauen.
+- Selbstheilung: Er sammelt Fehler, meldet sie und repariert sich im Hintergrund.
+- Schlafmodus: Komplett stumm, Aufgaben laufen im Hintergrund weiter.
+- Web-Recherche, 3D-Viewer, Erinnerungen, Timer und mehr.
+
+## Voraussetzungen
+
+| | Mindestens | Empfohlen |
+|---|---|---|
+| System | Windows 10 oder 11, 64 Bit | Windows 11 |
+| Freier Speicher | 30 GB | SSD mit 50 GB |
+| Grafikkarte | – (läuft auch ohne, dann langsamer) | NVIDIA mit 8 GB oder mehr |
+| Internet | nur für die Installation | |
+
+Ab 24 GB Grafikspeicher lädt der Installer automatisch das große, klügere Denkmodell.
+
+## Installation
+
+Diese Anleitung gibt es auch als Anleitung.txt im Ordner.
+
+1. Oben auf Code → Download ZIP klicken.
+2. Die ZIP in einen Ordner mit genug Platz entpacken, z. B. D:\KI-Assistent
+   (am besten ohne Umlaute und Sonderzeichen im Pfad).
+3. Installieren.bat doppelklicken.
+   - Zeigt Windows „Der Computer wurde durch Windows geschützt“: Weitere Informationen → Trotzdem ausführen.
+   - Es öffnet sich das Installer-Fenster: „Installation starten“ klicken.
+4. Warten, bis alle 10 Schritte grün sind (15–60 Minuten, je nach Internet).
+   Bei großen Downloads sehen Sie den Fortschritt in Prozent.
+5. „Assistent jetzt starten“ klicken – oder später KI-Assistent.exe doppelklicken.
+
+### Wenn das Installer-Fenster nicht erscheint oder hängt
+
+Starten Sie Installieren (Textfenster).bat. Das ist derselbe Installer im normalen Textfenster.
+Bricht die Installation ab, einfach erneut starten – fertige Schritte werden übersprungen.
+
+Optionen (für beide Installer): -NurCPU (ohne Grafikkarte), -OhneDenkmodell (Denkmodell später laden).
+
+## Erster Start
+
+1. Name und Design wählen – einer der Vorschläge oder ein eigener Name.
+2. Einrichtung durchgehen: Ihr Name und Ihre Anrede, Sprachen, Stimme, Mikrofon kalibrieren.
+3. Optional Stimme einlernen, damit er nur auf Sie hört, und eine Sprachprobe für die eigene Stimme aufnehmen.
+
+Alles lässt sich später unter Einstellungen ändern.
+
+## Aktualisieren
+
+Neue ZIP herunterladen, in denselben Ordner entpacken und die alten Dateien überschreiben.
+Danach Installieren.bat noch einmal starten – das geht schnell, weil nur Fehlendes ergänzt wird.
+Ihre Daten (Gespräche, Gedächtnis, Stimme) liegen im Unterordner .runtime und bleiben erhalten.
+
+## Entfernen
+
+Den Assistenten schließen und den ganzen Ordner löschen. Es wird nichts systemweit installiert
+(außer ggf. der Microsoft-Anzeige-Laufzeit WebView2, die Windows meist schon mitbringt).
+
+## Probleme?
+
+| Problem | Lösung |
+|---|---|
+| Beim Doppelklick passiert nichts | Installieren (Textfenster).bat starten |
+| Installation bricht ab | Einfach erneut starten; Details stehen in installieren.log |
+| „Zu wenig Platz“ | Auf ein Laufwerk mit mindestens 30 GB freiem Platz entpacken |
+| Assistent startet nach einem Selbst-Upgrade nicht | KI-Assistent Notfall-Rueckgaengig.bat starten |
+| Er hört nicht | Unter Einstellungen das Mikrofon neu kalibrieren |
+
+## Datenschutz
+
+Alles läuft lokal. Gespräche, Gedächtnis, Stimm-Signaturen und Anmeldungen bleiben auf Ihrem PC
+(Unterordner .runtime bzw. Ihr Windows-Benutzerprofil) und werden nie hochgeladen.
+
+## Team
+
+Entwickelt von Team Roland und Kati.
+
+## Lizenzen
+
+Basiert auf PyGPT (MIT-Lizenz, siehe LICENSE). Die geladenen Modelle haben eigene Lizenzen,
+u. a. Whisper (MIT), Piper-Stimmen, Kokoro (Apache 2.0), Qwen (Qwen-Lizenz) und
+XTTS-v2 (Coqui Public Model License – nur nicht-kommerzielle Nutzung).
