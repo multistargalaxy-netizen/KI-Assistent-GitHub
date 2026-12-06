@@ -75,6 +75,8 @@ MENUS = [
     (("gespraechsordner", "ordner", "chat ordner"), ("studio", "ordner", "Gespräch · Ordner")),
     (("sicherung", "backup", "datensicherung", "wiederherstellen"), ("studio", "sicherung", "System · Sicherung")),
     (("papierkorb", "geloeschtes", "geloeschte sachen", "wiederherstellen papierkorb", "muelleimer"), ("studio", "papierkorb", "System · Papierkorb")),
+    (("startdiagnose", "diagnose", "startbericht"), ("studio", "startdiagnose", "System · Startdiagnose")),
+    (("sprachbefehle", "befehle", "befehlsliste", "sprachkommandos", "hilfe"), ("studio", "sprachbefehle", "System · Sprachbefehle")),
     (("oberflaechensprache", "sprache der oberflaeche", "menuesprache", "ui sprache"), ("studio", "sprache", "System · Sprache")),
     (("update", "updates", "nach updates suchen", "such nach updates", "aktualisierung", "aktualisieren", "neue version",
       "version"), ("settings", "update", "System · Update")),

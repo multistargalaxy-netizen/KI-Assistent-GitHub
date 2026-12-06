@@ -672,6 +672,40 @@ function SmartHome({ wz, send }) {
   </div>
 }
 
+// ---------------------------------------------------------------- Sprachbefehle (Übersicht zum Nachschlagen)
+const SPRACHBEFEHLE = [
+  ['Solaris bedienen', 'Öffnen, wechseln und Hilfe', ['Öffne Smart Home', 'Öffne den Kalender', 'Neues Gespräch', 'Was kann ich sagen?', 'Stopp (unterbricht die Sprachausgabe)']],
+  ['Zuhause', 'Licht, Steckdosen und Szenen', ['Mach das Licht im Wohnzimmer an', 'Licht auf 50 Prozent', 'Licht in Blau', 'Szene Abend', 'Alles aus']],
+  ['Alltag', 'Timer, Termine, Tagesablauf', ['Stell einen Timer auf 10 Minuten', 'Erinnere mich um 18 Uhr an das Essen', 'Guten Morgen (Tagesüberblick)', 'Gute Nacht (Schlafmodus)']],
+  ['Programme & Ordner', 'Jedes installierte Programm – Solaris sucht im Startmenü', ['Öffne den Explorer', 'Starte OBS', 'Öffne Steam', 'Öffne Downloads', 'Öffne Laufwerk E', 'Öffne den Editor vom PC', 'Öffne Bluetooth']],
+  ['Internet', 'Webseiten und Suchen im Browser', ['Öffne YouTube', 'Öffne google.de', 'Google nach Wetter Berlin', 'Suche auf YouTube nach Katzenvideos', 'Suche auf Amazon nach Kopfhörern']],
+  ['Lautstärke & Musik', 'Gilt für das, was gerade läuft', ['Lauter', 'Viel leiser', 'Lautstärke auf 30', 'Ton aus', 'Musik pausieren', 'Musik weiter', 'Nächstes Lied', 'Vorheriges Lied']],
+  ['Fenster', 'Programme nach vorne holen oder ordnen', ['Wechsle zu Chrome', 'Hol Spotify nach vorne', 'Minimiere Firefox', 'Maximiere Chrome', 'Schließe Notepad', 'Zeig den Desktop', 'Alle Fenster wiederherstellen']],
+  ['PC & System', 'Mit ✓ gekennzeichnet: Solaris fragt vorher nach Freigabe', ['Mach einen Screenshot', 'Wie viel Speicher ist frei?', 'Bildschirm aus', 'Sperre den PC', 'Beende Steam ✓', 'Leere den Papierkorb ✓', 'Starte den PC neu ✓', 'PC herunterfahren ✓', 'Leg den PC schlafen ✓', 'Neustart abbrechen']],
+]
+
+function Sprachbefehle() {
+  const [filter, setFilter] = useState('')
+  const suche = filter.trim().toLocaleLowerCase('de')
+  const gruppen = SPRACHBEFEHLE.map(([titel, info, beispiele]) => [titel, info,
+    suche ? beispiele.filter(text => (titel + ' ' + text).toLocaleLowerCase('de').includes(suche)) : beispiele])
+    .filter(([, , beispiele]) => beispiele.length)
+  return <section className="studio-section sprachbefehle">
+    <p className="studio-empty">Einfach ganz normal sagen oder unten eintippen – auswendig lernen musst du nichts. Solaris versteht viele Varianten.
+      Was hier nicht steht, beantwortet die KI wie gewohnt. Tipp: Den Namen von Solaris davor sagen, wenn „Always Listening“ aus ist.</p>
+    <input type="search" className="sprachbefehle-suche" placeholder="Befehl suchen, z. B. Musik, Fenster, Licht …" value={filter}
+      onChange={event => setFilter(event.target.value)} aria-label="Sprachbefehle durchsuchen" />
+    <div className="sprachbefehle-gruppen">
+      {gruppen.map(([titel, info, beispiele]) => <div key={titel} className="sprachbefehle-gruppe">
+        <h3>{titel}</h3>
+        <p>{info}</p>
+        <ul>{beispiele.map(text => <li key={text}>„{text.replace(' ✓', '')}“{text.endsWith('✓') && <span title="Fragt vorher nach Freigabe"> ✓</span>}</li>)}</ul>
+      </div>)}
+      {!gruppen.length && <p className="studio-empty">Nichts gefunden – einfach trotzdem ausprobieren, oft klappt es.</p>}
+    </div>
+  </section>
+}
+
 export default function WerkzeugPanel({ section, wz, send }) {
   wz = wz ?? {}
   return <>
@@ -694,6 +728,7 @@ export default function WerkzeugPanel({ section, wz, send }) {
     {section === 'papierkorb' && <Papierkorb wz={wz} send={send} />}
     {section === 'smarthome' && <SmartHome wz={wz} send={send} />}
     {section === 'uebersicht' && <Uebersicht wz={wz} send={send} />}
+    {section === 'sprachbefehle' && <Sprachbefehle />}
   </>
 }
 

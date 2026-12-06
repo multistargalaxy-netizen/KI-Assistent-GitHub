@@ -726,3 +726,31 @@
 }
 .solaris-tip.on { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .solaris-tip { transition: none; } }
+
+/* Sprachbefehle (System › Sprachbefehle) */
+.sprachbefehle .sprachbefehle-suche { width: 100%; max-width: 420px; margin: .2rem 0 .7rem; }
+.sprachbefehle .sprachbefehle-gruppen { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; }
+.sprachbefehle .sprachbefehle-gruppe { padding: .6rem .75rem; border: 1px solid #2b84b38c; background: #05182acc; }
+.sprachbefehle .sprachbefehle-gruppe h3 { margin: 0 0 .15rem; color: #f3c467; font-size: .82rem; letter-spacing: .04em; }
+.sprachbefehle .sprachbefehle-gruppe p { margin: 0 0 .4rem; color: #8fc3dd; font-size: .7rem; }
+.sprachbefehle .sprachbefehle-gruppe ul { margin: 0; padding-left: 1rem; display: grid; gap: .2rem; color: #dff4ff; font-size: .76rem; }
+.sprachbefehle .sprachbefehle-gruppe li span { color: #e0a640; }
+
+/* Rahmenloses Desktop-Fenster: unsichtbare Ränder zum Größerziehen */
+.resize-edges > div { position: fixed; z-index: 2147483000; background: transparent; }
+.resize-edges > [data-edge=top], .resize-edges > [data-edge=bottom] { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.resize-edges > [data-edge=top] { top: 0; } .resize-edges > [data-edge=bottom] { bottom: 0; }
+.resize-edges > [data-edge=left], .resize-edges > [data-edge=right] { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.resize-edges > [data-edge=left] { left: 0; } .resize-edges > [data-edge=right] { right: 0; }
+.resize-edges > [data-edge=topleft], .resize-edges > [data-edge=topright],
+.resize-edges > [data-edge=bottomleft], .resize-edges > [data-edge=bottomright] { width: 10px; height: 10px; }
+.resize-edges > [data-edge=topleft] { top: 0; left: 0; cursor: nwse-resize; }
+.resize-edges > [data-edge=bottomright] { bottom: 0; right: 0; cursor: nwse-resize; }
+.resize-edges > [data-edge=topright] { top: 0; right: 0; cursor: nesw-resize; }
+.resize-edges > [data-edge=bottomleft] { bottom: 0; left: 0; cursor: nesw-resize; }
+
+/* Startdiagnose: oben nur noch ein Hinweis bei Bedarf, der Bericht liegt unter System → Startdiagnose */
+.startup-chip { white-space: nowrap; font-size: .72rem; }
+.startup-chip[data-phase=attention] { border-color: #c98a2b; color: #ffcf7a; }
+.start-diagnose .startup-report-body { position: static; width: auto; max-width: 44rem; box-shadow: none; border-radius: .5rem; font-size: .85rem; }
+.start-diagnose .startup-report-body li { margin: .2rem 0; }

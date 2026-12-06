@@ -3,7 +3,7 @@ import PeopleSettings from './PeopleSettings.jsx'
 import VoiceSample from './VoiceSample.jsx'
 import LanguagePicker, { languageName } from './Sprachen.jsx'
 
-const voiceLabel = (settings, language) => {
+export const voiceLabel = (settings, language) => {
   const id = settings?.voice_choice?.[language]
   return settings?.voices?.[language]?.find(item => item.id === id)?.label?.split(' – ')[0] ?? (language === 'de' ? 'Kerstin' : 'George')
 }

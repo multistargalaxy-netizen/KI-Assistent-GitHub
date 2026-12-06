@@ -375,14 +375,27 @@ class WindowControls:
         return True
 
     def apply_auto_zoom(self, force=False):
-        """Auf Bildschirmen mit höherer Auflösung (z. B. 4K-Fernseher) vergrößern, damit JARVIS gleich groß wirkt."""
+        """HUD passend zoomen: maximiert nach Bildschirmbreite (z. B. 4K-Fernseher größer),
+        im verkleinerten Fenster proportional mitschrumpfen – wie ein verkleinertes Bild des Vollbilds."""
         try:
-            handle, rect = self._monitor()
-            if handle is None or (handle == self._zoom_monitor and not force):
-                return self._zoom
-            self._zoom_monitor = handle
+            import win32api
+            import win32gui
+
+            hwnd = jarvis_window(os.getpid())
+            if not hwnd or ctypes.windll.user32.IsIconic(hwnd):
+                return self._zoom  # minimiert in die Taskleiste: nichts ändern
+            handle = win32api.MonitorFromWindow(hwnd, 2)
+            info = win32api.GetMonitorInfo(handle)
+            rect, work = info["Monitor"], info["Work"]
             width = rect[2] - rect[0]
-            factor = round(min(2.5, max(1.0, width / device_factor() / REFERENCE_WIDTH)), 2) if autozoom_enabled() else 1.0
+            base = min(2.5, max(1.0, width / device_factor() / REFERENCE_WIDTH)) if autozoom_enabled() else 1.0
+            factor = base
+            if autozoom_enabled() and not ctypes.windll.user32.IsZoomed(hwnd):
+                left, top, right, bottom = win32gui.GetClientRect(hwnd)
+                anteil = min((right - left) / max(1, work[2] - work[0]), (bottom - top) / max(1, work[3] - work[1]))
+                factor = base * min(1.0, max(0.35, anteil))
+            factor = round(factor, 2)
+            self._zoom_monitor = int(handle)
             if abs(factor - self._zoom) > 0.01 or force:
                 self._set_zoom(factor)
                 LOG.info("Bildschirmbreite %s px: HUD-Zoom %.0f %%.", width, factor * 100)
@@ -393,7 +406,7 @@ class WindowControls:
     def watch_monitor(self):
         title = TITLE
         while not self._exit:
-            time.sleep(1.5)
+            time.sleep(0.4)  # kurz, damit der Inhalt beim Größerziehen zügig mitskaliert
             self.apply_auto_zoom()
             # Neuer Name des Assistenten: Fenstertitel (Taskleiste) sofort mitziehen.
             wanted = assistant_name() + TITLE_SUFFIX
@@ -461,6 +474,38 @@ class WindowControls:
         except Exception as error:
             LOG.exception("Browserfenster konnte nicht geöffnet werden")
             return {"ok": False, "error": str(error)[:300]}
+
+    # Natives Ziehen/Größe ändern für das rahmenlose Fenster (wie bei normalen Windows-Fenstern,
+    # inkl. Andocken an Bildschirmränder). Ersetzt das ungenaue Verschieben per JavaScript.
+    _KANTEN = {"caption": 2, "left": 10, "right": 11, "top": 12, "topleft": 13, "topright": 14,
+               "bottom": 15, "bottomleft": 16, "bottomright": 17}
+
+    def start_drag(self, edge="caption"):
+        import ctypes
+        from ctypes import wintypes
+
+        code = self._KANTEN.get(str(edge))
+        form = getattr(self._window, "native", None)
+        if code is None or form is None:
+            return False
+        user32 = ctypes.windll.user32
+        taste = 0x02 if user32.GetSystemMetrics(23) else 0x01  # vertauschte Maustasten beachten
+        if not user32.GetAsyncKeyState(taste) & 0x8000:
+            return False  # Maustaste schon losgelassen: nichts starten (sonst hängt das Fenster an der Maus)
+
+        def apply():
+            hwnd = int(form.Handle.ToInt64())
+            if code != 2 and user32.IsZoomed(hwnd):
+                return  # maximiertes Fenster nicht an den Rändern ziehen
+            punkt = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(punkt))
+            user32.ReleaseCapture()
+            user32.PostMessageW(hwnd, 0x00A1, code, (punkt.y & 0xFFFF) << 16 | (punkt.x & 0xFFFF))
+
+        from System import Func, Type
+
+        form.Invoke(Func[Type](apply))
+        return True
 
     def window_action(self, action):
         if action == "settings":

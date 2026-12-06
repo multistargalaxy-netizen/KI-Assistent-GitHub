@@ -322,6 +322,22 @@ function PersonPicker({ people, person, onPick }) {
   </label>
 }
 const windowAction = action => window.pywebview?.api?.window_action(action)
+// Fenster nativ verschieben: erst ab kleiner Mausbewegung, damit Klick und Doppelklick normal bleiben.
+const startWindowDrag = event => {
+  if (!DESKTOP || event.button !== 0 || event.target.closest('button, a, input, select, textarea, summary, label')) return
+  const x = event.screenX, y = event.screenY
+  const move = e => {
+    if (Math.abs(e.screenX - x) + Math.abs(e.screenY - y) < 4) return
+    stop(); window.pywebview?.api?.start_drag('caption')
+  }
+  const stop = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', stop) }
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', stop)
+}
+const RESIZE_EDGES = ['top', 'bottom', 'left', 'right', 'topleft', 'topright', 'bottomleft', 'bottomright']
+const ResizeEdges = () => DESKTOP ? <div className="resize-edges" aria-hidden="true">
+  {RESIZE_EDGES.map(edge => <div key={edge} data-edge={edge}
+    onMouseDown={e => { if (e.button === 0) { e.preventDefault(); window.pywebview?.api?.start_drag(edge) } }} />)}
+</div> : null
 const LABELS = { running: 'Läuft', done: 'Erledigt', denied: 'Abgelehnt', failed: 'Fehler', interrupted: 'Unterbrochen' }
 const DEEP_ROLES = ['Architekt', 'Executor', 'Reviewer']
 const TABS = ['hud', 'studio', 'work', 'wissen', 'memory', 'werkzeuge', 'vision', 'lab', 'blueprint', 'automatik', 'routines', 'verbindungen', 'mcp', 'syscore', 'forge', 'voice', 'settings']
@@ -351,7 +367,7 @@ const AREAS = [
     ['verbindungen', 'access', 'Zugänge'], ['mcp', null, 'Erweiterungen']]],
   ['system', 'System', 'syscore', [['settings', 'model', 'KI-Anbieter'], ['syscore', 'model', 'Lokale Modelle'], ['settings', 'audio', 'Stimme & Audio'],
     ['voice', null, 'Sicherheit & Stimmerkennung'], ['settings', 'appearance', 'Aussehen'], ['syscore', 'sprache', 'Sprache'], ['syscore', 'profile', 'Profile'],
-    ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['settings', 'update', 'Update'], ['forge', null, 'Selbst-Upgrade']]],
+    ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['syscore', 'sprachbefehle', 'Sprachbefehle'], ['syscore', 'startdiagnose', 'Startdiagnose'], ['settings', 'update', 'Update'], ['forge', null, 'Selbst-Upgrade']]],
 ]
 const MENU_ENTRIES = AREAS.flatMap(([area, areaLabel, icon, items]) => items.map(([tab, section, label]) =>
   ({ key: tab + ':' + (section ?? ''), area, areaLabel, icon, tab, section, label })))
@@ -391,7 +407,7 @@ const SEARCH_WORDS = {
   'studio:transkript': 'transkribieren abschreiben audio video text', 'studio:kalender': 'kalender termine notizen tag', 'studio:agenten': 'agenten baukasten agent workflow',
   'studio:apis': 'api befehle schnittstelle webhook', 'studio:dienste': 'google gmail drive youtube x twitter facebook bitbucket tuya video sftp dienste konten',
   'studio:bedeutung': 'bedeutung semantisch suche embeddings', 'studio:profile': 'profile profil umschalten', 'studio:ordner': 'ordner gespräche sortieren',
-  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:uebersicht': 'übersicht status was ist aktiv aktiv eingerichtet verbunden ampel alles testen läuft funktioniert', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
+  'studio:startdiagnose': 'startdiagnose diagnose start reparatur repariert fehler prüfen hinweise rückgängig undo', 'studio:sprachbefehle': 'sprachbefehle befehle hilfe was kann ich sagen sprechen stimme kommandos liste beispiele pc steuern', 'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:uebersicht': 'übersicht status was ist aktiv aktiv eingerichtet verbunden ampel alles testen läuft funktioniert', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
   'settings:appearance': 'farbe farbauswahl akzentfarbe hologramm kern reaktor avatar gesicht aussehen auge design größe skalierung oberfläche hand tracking lernen bildschirm monitor fernseher auflösung zoom', 'work:notes': 'notiz', 'work:templates': 'prompt vorlage', 'work:history': 'verlauf',
 }
 const STUDIO_GROUPS = {
@@ -401,7 +417,7 @@ const STUDIO_GROUPS = {
   lab: ['images', 'draw'],
   automatik: ['smarthome', 'schedule', 'shortcuts', 'agenten', 'mission'],
   verbindungen: ['uebersicht', 'dienste', 'apis', 'access'],
-  syscore: ['model', 'sprache', 'profile', 'sicherung', 'papierkorb'],
+  syscore: ['model', 'sprache', 'profile', 'sicherung', 'papierkorb', 'sprachbefehle', 'startdiagnose'],
 }
 const studioTab = section => Object.keys(STUDIO_GROUPS).find(key => STUDIO_GROUPS[key].includes(section)) ?? 'studio'
 const groupSections = tab => Object.fromEntries((STUDIO_GROUPS[tab] ?? []).map(id => [id, STUDIO_SECTIONS[id]]))
@@ -1477,32 +1493,37 @@ function App() {
         {metrics.gpus.map((item, index) => <option value={index} key={index}>{item.name}</option>)}
       </select></label>}
     </section>
+  const startReport = <section className="start-diagnose">
+    <p className="studio-empty">{!diagnostics || diagnostics.phase === 'disabled' ? 'Beim letzten Start wurde keine Diagnose ausgeführt.' : diagnostics.repairs?.length
+      ? 'Beim Start wurde ein Fehler gefunden und automatisch repariert.' : {
+        ready: 'Beim Start war alles in Ordnung.', attention: 'Beim Start gab es Hinweise – siehe unten.', checking: 'Die Startdiagnose läuft gerade …',
+        repairing: 'Ein Fehler wird gerade analysiert …' }[diagnostics.phase]}</p>
+    {diagnostics && diagnostics.phase !== 'disabled' && <div className="startup-report-body">
+          {!!diagnostics.checks?.length && <ul>{diagnostics.checks.map(item =>
+            <li key={item.text}>{item.ok ? 'Bereit' : 'Prüfen'} · {item.text}</li>)}</ul>}
+          {diagnostics.notes?.map(note => <p key={note}>{note}</p>)}
+          {diagnostics.repairs?.map(repair => <p key={repair.checkpoint}>{repair.text} Git {repair.checkpoint}</p>)}
+          {evolve.undo && diagnostics.undo && DESKTOP && <button className="secondary" onClick={() => send('evolve_undo', {})}>Upgrade rückgängig machen</button>}
+          {wz.update?.verfuegbar && <p>Update auf Version {wz.update.neu} verfügbar ·{' '}
+            <button type="button" className="text-button" onClick={() => mergeWz({ bereich: 'update', fenster: true })}>Anzeigen</button></p>}
+        </div>}
+  </section>
   const optical = <OpticalSensor status={visionStatus} scan={scan} watched={watched} windows={windows} connected={connected}
       busy={busy} ready={model === 'ready'} send={send} submit={submit} />
   return (
     <main ref={workspace} className="shell flight-deck"
       style={{ '--dialog-font': studio?.settings?.font ?? 1, '--voice-accent': voiceAccent, '--voice-highlight': voiceHighlight }}
       data-tab={tab} data-native={DESKTOP} data-voice={voiceMode} data-alarm={alarmKind} data-irritation={!alarm && irritation || undefined}>
-      <header className="window-bar">
-        <div className={'window-title' + (DESKTOP ? ' pywebview-drag-region' : '')} onDoubleClick={DESKTOP ? () => windowAction('maximize') : undefined}>
+      <ResizeEdges />
+      <header className="window-bar" onMouseDown={e => (e.target === e.currentTarget || e.target.closest('.window-title')) && startWindowDrag(e)}
+        onDoubleClick={e => DESKTOP && e.target === e.currentTarget && windowAction('maximize')}>
+        <div className="window-title" onDoubleClick={DESKTOP ? () => windowAction('maximize') : undefined}>
           <div className="flight-brand"><AssistantLogo id={identity.logo} name={identity.name} color={accent} /><span>{identity.chosen ? identity.name.toUpperCase().split('').join('.') + '.' : 'ASSISTENT'}</span></div>
         </div>
         <span className="workspace-status" role="status"><i data-connected={connected} aria-hidden="true" />{connected ? 'Lokal verbunden' : 'Verbindung wird aufgebaut'}</span>
-      {diagnostics && diagnostics.phase !== 'disabled' && <details className="startup-report">
-        <summary>{diagnostics.repairs?.length ? 'Startdiagnose · repariert' : {
-          ready: 'Startdiagnose · bereit', attention: 'Startdiagnose · Hinweise', checking: 'Startdiagnose läuft …',
-          repairing: 'JARVIS analysiert einen Fehler …',
-        }[diagnostics.phase]}</summary>
-        <div className="startup-report-body">
-          {!!diagnostics.checks?.length && <ul>{diagnostics.checks.map(item =>
-            <li key={item.text}>{item.ok ? 'Bereit' : 'Prüfen'} · {item.text}</li>)}</ul>}
-          {diagnostics.notes?.map(note => <p key={note}>{note}</p>)}
-          {diagnostics.repairs?.map(repair => <p key={repair.checkpoint}>{repair.text} Git {repair.checkpoint}</p>)}
-          {evolve.undo && diagnostics.undo && DESKTOP && <button className="secondary" onClick={() => send('evolve_undo', {})}>Undo Upgrade</button>}
-          {wz.update?.verfuegbar && <p>Update auf Version {wz.update.neu} verfügbar ·{' '}
-            <button type="button" className="text-button" onClick={() => mergeWz({ bereich: 'update', fenster: true })}>Anzeigen</button></p>}
-        </div>
-      </details>}
+      {diagnostics && ['checking', 'repairing', 'attention'].includes(diagnostics.phase) && <button type="button" className="startup-chip secondary"
+        data-phase={diagnostics.phase} onClick={() => navigate.current?.({ tab: 'studio', section: 'startdiagnose' })}>
+        {{ checking: 'Startdiagnose läuft …', repairing: 'Analysiere Fehler …', attention: '⚠ Startdiagnose · Hinweise' }[diagnostics.phase]}</button>}
       <UpdateFenster wz={wz} send={send} />
         <PersonPicker people={voiceSettings?.people} person={identity.person} onPick={person => send('person_select', { person })} />
         {DESKTOP && <ScreenPicker screens={screens} onMove={moveScreen} compact />}
@@ -1607,6 +1628,7 @@ function App() {
               <div id="panel-studio" role="tabpanel" aria-labelledby={'tab-' + tab} hidden={!STUDIO_GROUPS[tab]}>
                 {STUDIO_GROUPS[tab] && <StudioPanel section={studioSection} studio={studio} send={send} busy={busy}
                   notice={studioNotice} notify={setStudioNotice} active={studioActive} draft={studioDraft} query={studioQuery} translation={translation} mission={mission} imageBusy={imageBusy} camera={camera} onOpened={() => {}} wz={wz} />}
+                {tab === 'syscore' && studioSection === 'startdiagnose' && startReport}
               </div>
               <div id="panel-work" role="tabpanel" aria-labelledby="tab-work" hidden={tab !== 'work'}>
                 <WorkspacePanel section={workSection} library={library} connected={connected} messages={messages} useDraft={useDraft} />

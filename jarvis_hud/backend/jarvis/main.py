@@ -48,6 +48,7 @@ from studio.plugins import PLUGINS, _client as plugin_http, needs_approval as pl
 from studio import befehle as BEFEHLE
 from studio import lernen as LERNEN
 from studio import fehler as FEHLER
+from . import pc_befehle as PC
 from studio.commands import AppControl, find_menu, find_mode, find_preset, menu_names, mode_names, route as route_command
 from self_upgrade.evolution import EVOLVE_PHRASE, LAST as LAST_UPGRADE, EvolveSystem, self_evolve_system, undo_upgrade
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -75,6 +76,7 @@ from .banter import Banter
 from .telemetry import refresh_gpu, telemetry
 from .mcp_bridge.client import Manager as MCPManager
 from .tools import REGISTRY, SCHEMAS, execute, execute_windows, local_path, needs_approval
+from .tools import PowerShell
 PLUGIN_SCHEMAS = [
     {"type": "function", "function": {"name": name, "description": description, "parameters": model.model_json_schema()}}
     for name, (model, description) in PLUGINS.items()
@@ -1846,6 +1848,126 @@ class Session:
         await self.send("answer", text=answer, sources=cited)
         return answer
 
+    async def pc_befehl(self, befehl):
+        """Feste PC-Befehle ausführen. None = nicht zuständig, normal weiterverarbeiten."""
+        art = befehl[0]
+
+        async def freigabe(label, hinweis):
+            item = uuid4().hex
+            await self.send("tool", id=item, label=label, status="running")
+            if not await self.approve(item, label, {"Aktion": label, "Hinweis": hinweis}):
+                await self.send("tool", id=item, label=label, status="denied")
+                return None
+            return item
+
+        try:
+            if art == "hilfe":
+                await self.send("ui_navigate", tab="studio", section="sprachbefehle")
+                return ("Ich habe dir die Liste der Sprachbefehle geöffnet. Kurz gesagt: Programme und Webseiten öffnen, "
+                        "Lautstärke und Musik steuern, Fenster wechseln, Licht schalten, Timer stellen – einfach normal sagen.")
+            if art in ("oeffnen", "webseite"):
+                _art, ziel, anzeige = befehl
+                await asyncio.to_thread(PC.oeffnen, ziel)
+                return f"{anzeige[0].upper()}{anzeige[1:]} ist geöffnet."
+            if art == "laufwerk":
+                if not Path(befehl[1]).exists():
+                    return f"Ein Laufwerk {befehl[1][:2]} gibt es auf diesem PC nicht."
+                await asyncio.to_thread(PC.oeffnen, befehl[1])
+                return f"Laufwerk {befehl[1][:2]} ist geöffnet."
+            if art == "programm":
+                gefunden = await asyncio.to_thread(PC.programm_suchen, befehl[1])
+                if gefunden is None:
+                    return None  # kein passendes Programm – normal weiterverarbeiten
+                titel, app_id = gefunden
+                await asyncio.to_thread(PC.programm_starten, app_id)
+                return f"{titel} wird gestartet."
+            if art == "lautstaerke":
+                _art, richtung, wert = befehl
+                if richtung in ("hoch", "runter"):
+                    stand, _ = await asyncio.to_thread(execute, PowerShell(operation="volume_get"))
+                    neu = max(0, min(100, int(stand["volume"]) + (wert if richtung == "hoch" else -wert)))
+                    await asyncio.to_thread(execute, PowerShell(operation="volume_set", value=neu))
+                    if richtung == "hoch" and stand.get("muted"):
+                        await asyncio.to_thread(execute, PowerShell(operation="unmute"))
+                    return f"Lautstärke steht jetzt auf {neu} Prozent."
+                if richtung == "setzen":
+                    await asyncio.to_thread(execute, PowerShell(operation="volume_set", value=wert))
+                    return f"Lautstärke steht jetzt auf {wert} Prozent."
+                await asyncio.to_thread(execute, PowerShell(operation="mute" if richtung == "aus" else "unmute"))
+                return "Der Ton ist aus." if richtung == "aus" else "Der Ton ist wieder an."
+            if art == "medien":
+                await media(Media(operation=befehl[1], target="active"))
+                return {"pause": "Pausiert.", "play": "Läuft weiter.", "next": "Nächster Titel.", "previous": "Vorheriger Titel."}[befehl[1]]
+            if art == "desktop":
+                await asyncio.to_thread(execute_windows, PC.desktop, befehl[1])
+                return "Alle Fenster sind minimiert." if befehl[1] == "zeigen" else "Die Fenster sind wiederhergestellt."
+            if art == "fenster":
+                _art, aktion, name = befehl
+                titel = await asyncio.to_thread(execute_windows, PC.fenster, aktion, name)
+                if titel is None:
+                    return None  # kein passendes Fenster – vielleicht ein Solaris-Bereich
+                kurz = titel if len(titel) <= 60 else titel[:57] + "…"
+                return {"fokus": f"„{kurz}“ ist vorne.", "schliessen": f"„{kurz}“ wird geschlossen.",
+                        "minimieren": f"„{kurz}“ ist minimiert.", "maximieren": f"„{kurz}“ ist maximiert."}[aktion]
+            if art == "beenden":
+                prozesse = await asyncio.to_thread(PC.prozesse_finden, befehl[1])
+                if not prozesse:
+                    return f"Ich finde kein laufendes Programm „{befehl[1]}“."
+                namen = sorted({Path(proc.info["name"]).stem for proc in prozesse})
+                item = await freigabe(f"{', '.join(namen)[:80]} beenden",
+                                      f"{len(prozesse)} Prozess(e) werden sofort beendet. Ungespeicherte Arbeit darin geht verloren.")
+                if item is None:
+                    return "In Ordnung, ich lasse es laufen."
+                anzahl = await asyncio.to_thread(PC.prozesse_beenden, prozesse)
+                await self.send("tool", id=item, label="Programm beendet", status="done")
+                return f"{', '.join(namen)} ist beendet ({anzahl} Prozess{'e' if anzahl != 1 else ''})."
+            if art == "screenshot":
+                ziel = await asyncio.to_thread(PC.screenshot)
+                return f"Screenshot gespeichert: Bilder › Screenshots › {ziel.name}"
+            if art == "speicher":
+                teile = await asyncio.to_thread(PC.speicher)
+                return ("Speicherplatz: " + "; ".join(teile) + ".") if teile else "Ich konnte keine Laufwerke auslesen."
+            if art == "bildschirm_aus":
+                asyncio.get_running_loop().call_later(1.5, PC.bildschirm_aus)
+                return "Bildschirme gehen aus. Mausbewegung oder Taste weckt sie wieder."
+            if art == "sperren":
+                await asyncio.to_thread(PC.sperren)
+                return "Der PC ist gesperrt."
+            if art == "abbrechen":
+                ok = await asyncio.to_thread(PC.abbrechen)
+                return "Abgebrochen – der PC bleibt an." if ok else "Es war kein Neustart und kein Herunterfahren geplant."
+            if art == "papierkorb":
+                item = await freigabe("Papierkorb leeren", "Alle Dateien im Papierkorb werden endgültig gelöscht.")
+                if item is None:
+                    return "In Ordnung, der Papierkorb bleibt, wie er ist."
+                await asyncio.to_thread(PC.papierkorb_leeren)
+                await self.send("tool", id=item, label="Papierkorb leeren", status="done")
+                return "Der Papierkorb ist leer."
+            if art in ("neustart", "herunterfahren", "ruhezustand", "abmelden"):
+                label = {"neustart": "PC neu starten", "herunterfahren": "PC herunterfahren",
+                         "ruhezustand": "PC in den Energiesparmodus", "abmelden": "Von Windows abmelden"}[art]
+                hinweis = ("Ungespeicherte Arbeit in offenen Programmen geht verloren."
+                           + (" Innerhalb von 10 Sekunden lässt es sich mit „Neustart abbrechen“ stoppen."
+                              if art in ("neustart", "herunterfahren") else ""))
+                item = await freigabe(label, hinweis)
+                if item is None:
+                    return "In Ordnung, der PC bleibt, wie er ist."
+                await self.send("tool", id=item, label=label, status="done")
+                if art in ("neustart", "herunterfahren"):
+                    await asyncio.to_thread(PC.ausschalten, art == "neustart")
+                    return ("Der PC startet in zehn Sekunden neu." if art == "neustart" else "Der PC fährt in zehn Sekunden herunter.") + \
+                        " Mit „Neustart abbrechen“ kann ich das noch stoppen."
+                # Abmelden/Energiesparen erst nach der Ansage auslösen
+                aktion = PC.abmelden if art == "abmelden" else PC.ruhezustand
+                asyncio.get_running_loop().call_later(4, lambda: asyncio.ensure_future(asyncio.to_thread(aktion)))
+                return "Die Abmeldung von Windows folgt in ein paar Sekunden." if art == "abmelden" else "Der PC geht in ein paar Sekunden in den Energiesparmodus."
+        except (OSError, subprocess.SubprocessError, ValueError, RuntimeError, TimeoutError, KeyError, TypeError) as error:
+            LOGGER.warning("PC-Befehl %s fehlgeschlagen: %s", art, error)
+            if art in ("oeffnen", "programm", "fenster"):
+                return None  # dem Sprachmodell überlassen
+            return f"Das hat leider nicht geklappt: {str(error)[:160]}"
+        return None
+
     async def chat(self, prompt, language=None):
         prompt = IDENTITAET.canonical(prompt)  # eigener Name am Anfang wirkt wie „Jarvis“
         if not self.remote and not getattr(self, "in_shortcut", False):
@@ -1930,6 +2052,16 @@ class Session:
             await self.send("busy", active=False)
             self.turns = [*self.turns[-3:], [{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}]]
             return answer
+        # Feste PC-Befehle (Programme öffnen, Neustart, Herunterfahren, Sperren) direkt ausführen,
+        # damit das Sprachmodell nicht das falsche Werkzeug wählt.
+        if (not self.remote and (pc_befehl := PC.erkennen(prompt)) is not None
+                and not (pc_befehl[0] in ("programm", "fenster") and route_command(prompt) is not None)):
+            answer = await self.pc_befehl(pc_befehl)
+            if answer is not None:
+                await self.send("answer", text=answer)
+                await self.send("busy", active=False)
+                self.turns = [*self.turns[-3:], [{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}]]
+                return answer
         forced = FORCE_LOCAL.match(prompt)
         if forced:
             prompt = prompt[forced.end():].strip()

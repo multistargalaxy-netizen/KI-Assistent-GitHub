@@ -3,5 +3,5 @@ export const WZ_SECTIONS = {
   dateien: 'Dateien', editor: 'Editor', terminal: 'Terminal', browser: 'Browser',
   canvas: 'HTML-Vorschau', player: 'Player', transkript: 'Abschrift', kalender: 'Kalender',
   agenten: 'Agenten', apis: 'API-Befehle', dienste: 'Online-Dienste', bedeutung: 'Bedeutungssuche',
-  profile: 'Profile', ordner: 'Ordner', sicherung: 'Sicherung', sprache: 'Sprache', papierkorb: 'Papierkorb', smarthome: 'Smart Home', uebersicht: 'Was ist aktiv?',
+  profile: 'Profile', ordner: 'Ordner', sicherung: 'Sicherung', sprache: 'Sprache', papierkorb: 'Papierkorb', sprachbefehle: 'Sprachbefehle', startdiagnose: 'Startdiagnose', smarthome: 'Smart Home', uebersicht: 'Was ist aktiv?',
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import HologramCanvas from './components/hologram/HologramCanvas.jsx'
 import { VoiceScope } from './DeckGraphics.jsx'
-import VoiceSettings, { VoiceChoices } from './VoiceSettings.jsx'
+import VoiceSettings, { VoiceChoices, voiceLabel } from './VoiceSettings.jsx'
 import LanguagePicker from './Sprachen.jsx'
 import { PersonFields } from './PeopleSettings.jsx'
 import VoiceSample from './VoiceSample.jsx'
@@ -161,10 +161,17 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
         <button type="button" className="text-button replay-welcome" onClick={() => playClip('welcome')}>Begrüßung anhören</button>
       </>}
       {step === 1 && <>
-        <p>Wähle die Stimme für deine Antworten. JARVIS spielt beim Anklicken eine Hörprobe ab.</p>
-        <div className="voice-buttons">{[['uk', 'Film-Original (UK)'], ['de', 'Deutsch (Kerstin)'], ['clone', 'Custom Voice Clone']].map(([profile, label]) =>
-          <button key={profile} type="button" className="secondary" aria-pressed={settings.profile === profile} disabled={profile === 'clone' && !settings.clone_ready}
+        <p>Wähle die Stimme für deine Antworten. Beim Anklicken hörst du eine Probe. Weitere deutsche und englische Stimmen findest du in den Listen darunter – fehlende werden beim Auswählen einmalig geladen.</p>
+        <div className="voice-buttons">{[['uk', 'Englisch (' + voiceLabel(settings, 'en') + ')'], ['de', 'Deutsch (' + voiceLabel(settings, 'de') + ')'],
+          ['clone', 'Eigene Stimme (Klon)']].map(([profile, label]) =>
+          <button key={profile} type="button" className="secondary" aria-pressed={settings.profile === profile}
+            title={profile === 'clone' && !settings.clone_ready ? 'Erst unten eine Sprachprobe aufnehmen, dann ist die eigene Stimme wählbar.' : undefined}
             onClick={() => {
+              if (profile === 'clone' && !settings.clone_ready) {
+                setFeedback(settings.hint || 'Für die eigene Stimme nimm zuerst unten eine Sprachprobe auf. Danach kannst du sie hier wählen.')
+                return
+              }
+              setFeedback('')
               if (profile === 'clone') {
                 stopClip()
                 submit('voice_preview', { profile })
