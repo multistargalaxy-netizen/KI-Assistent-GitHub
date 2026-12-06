@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import agenten, apis, bedeutung, browser, dateien, dienste, editor, kalender, programm, smarthome, terminal
+from . import ablaeufe, agenten, apis, bedeutung, welt, browser, dateien, dienste, editor, kalender, programm, smarthome, terminal
 from .speicher import aus_papierkorb, einstellung_setzen, einstellungen, papierkorb, papierkorb_leeren
 
 LOGGER = logging.getLogger(__name__)
@@ -82,6 +82,83 @@ def im_hintergrund(session, message):
     aufgabe.add_done_callback(_LAUFEND.discard)
 
 
+async def _wiederherstellen(session, eintrag, daten):
+    """Einen Papierkorb-Eintrag zurückholen (eigene Funktion, damit bei Fehlern nichts verloren geht)."""
+    from studio.core import STUDIO
+    from studio.extras import KNOWLEDGE
+
+    if eintrag["art"] == "agent":
+        agenten.zurueck(daten)
+    elif eintrag["art"] == "ablauf":
+        ablaeufe.zurueck(daten)
+        with suppress(Exception):
+            await _ablaeufe_senden(session)
+    elif eintrag["art"] == "api":
+        apis.zurueck(daten)
+    elif eintrag["art"] == "profil":
+        from .speicher import lesen, schreiben
+
+        schreiben("profile.json", [item for item in lesen("profile.json", []) if item["id"] != daten["id"]] + [daten])
+    elif eintrag["art"] == "ordner":
+        liste = programm.ordner()
+        if daten["name"] not in liste["ordner"]:
+            programm.ordner_anlegen(daten["name"])
+        for gespraech in daten.get("gespraeche", []):
+            programm.ordner_zuordnen(gespraech, daten["name"])
+    elif eintrag["art"] == "gespraech":
+        neu = STUDIO.conversations.create(daten["titel"] + " (wiederhergestellt)", daten.get("modus") or "chat", "jarvis")
+        for nachricht in daten.get("nachrichten", []):
+            STUDIO.conversations.add(neu, nachricht["role"], nachricht["text"])
+        with suppress(Exception):  # Anzeige aktualisieren – ein Sendefehler darf das Wiederherstellen nicht rückgängig machen
+            await session.send("studio_state", **await asyncio.to_thread(STUDIO.state))
+    elif eintrag["art"] == "wissen":
+        vorhanden = {item["name"]: item["id"] for item in KNOWLEDGE.collections()}
+        sammlung = vorhanden.get(daten["sammlung"]) or KNOWLEDGE.create(daten["sammlung"])
+        for dokument in daten.get("dokumente", []):
+            await asyncio.to_thread(KNOWLEDGE.add_text, sammlung, dokument["name"], dokument["text"], dokument["quelle"])
+        with suppress(Exception):  # Anzeige aktualisieren – ein Sendefehler darf das Wiederherstellen nicht rückgängig machen
+            await session.send("studio_state", **await asyncio.to_thread(STUDIO.state))
+    elif eintrag["art"] == "szene":
+        k = smarthome.konfig()
+        k["szenen"] = [s for s in k["szenen"] if s["id"] != daten["id"]] + [daten]
+        smarthome.konfig_speichern(k)
+        with suppress(Exception):
+            await _smarthome_senden(session)
+    elif eintrag["art"] == "routine":
+        from studio.media import SHORTCUTS
+
+        SHORTCUTS.restore(daten)
+        with suppress(Exception):  # Anzeige aktualisieren – ein Sendefehler darf das Wiederherstellen nicht rückgängig machen
+            await session.send("studio_state", **await asyncio.to_thread(STUDIO.state))
+    elif eintrag["art"] == "kalender":
+        from .speicher import lesen, schreiben
+
+        notizen = lesen("kalender.json", {})
+        notizen[daten["tag"]] = (notizen.get(daten["tag"], "") + "\n" + daten["text"]).strip()
+        schreiben("kalender.json", notizen)
+
+
+async def _ablaeufe_senden(session, *, gespeichert=None, protokoll=False):
+    daten = {"liste": await asyncio.to_thread(ablaeufe.alle), "vorlagen": ablaeufe.vorlagen(),
+             "laeuft": ablaeufe.laeuft()}
+    if ablaeufe.LAUF is not None:
+        daten["lauf"] = ablaeufe.LAUF.zustand()
+    if protokoll:
+        daten["protokoll"] = await asyncio.to_thread(ablaeufe.protokoll)
+    if gespeichert:
+        daten["gespeichert"] = gespeichert
+    await senden(session, "ablauf", **daten)
+
+
+def alle_abbrechen():
+    """Für den Not-Halt: laufende Werkzeug-Aufträge abbrechen. Rückgabe: Anzahl."""
+    jetzt = asyncio.current_task()
+    offen = [aufgabe for aufgabe in tuple(_LAUFEND) if not aufgabe.done() and aufgabe is not jetzt]
+    for aufgabe in offen:
+        aufgabe.cancel()
+    return len(offen)
+
+
 async def handle(session, message):
     art = str(message.get("type") or "")[3:]
     try:
@@ -95,6 +172,30 @@ async def handle(session, message):
     except Exception as fehler:
         LOGGER.exception("Werkzeug %s fehlgeschlagen", art)
         await session.send("studio_notice", text=f"Das hat nicht geklappt: {fehler}", error=True)
+
+
+# ---------------- Street View: eigener Google-Schlüssel (Maps Embed API) in den Zugängen des Windows-Benutzers
+_STREETVIEW = "GOOGLE_MAPS_EMBED_KEY"
+
+
+def _zugaenge():
+    from studio.extras import SECRETS_STORE
+
+    return SECRETS_STORE
+
+
+def _streetview_gesetzt():
+    try:
+        return bool(_zugaenge().load().get(_STREETVIEW))
+    except Exception:
+        return False
+
+
+def _streetview_speichern(schluessel):
+    schluessel = str(schluessel or "").strip()
+    if schluessel and not re.fullmatch(r"AIza[0-9A-Za-z_\-]{35}", schluessel):
+        raise ValueError("Das sieht nicht wie ein Google-Schlüssel aus. Er beginnt mit „AIza“ und hat 39 Zeichen.")
+    _zugaenge().save(_STREETVIEW, schluessel)
 
 
 async def _handle(session, art, m):
@@ -229,47 +330,32 @@ async def _handle(session, art, m):
     # ---------------- A · Kalender
     elif art == "kalender":
         await senden(session, "kalender", **kalender.monat(m.get("monat"), SCHEDULER.load()))
+    # ---------------- Sicherheit: Risikostufen und Protokoll
+    elif art in ("sicherheit", "sicherheit_setzen", "sicherheit_zuruecksetzen", "sicherheit_protokoll_leeren"):
+        from jarvis import risiko
+        from studio.core import STUDIO
+
+        if art == "sicherheit_setzen":
+            risiko.stufe_setzen(str(m.get("gruppe")), str(m.get("stufe")))
+        elif art == "sicherheit_zuruecksetzen":
+            risiko.alle_zuruecksetzen()
+        elif art == "sicherheit_protokoll_leeren":
+            risiko.protokoll_leeren()
+        modus = (STUDIO.settings or {}).get("freigabe", "faehigkeiten")
+        await senden(session, "sicherheit", modus=modus, gruppen=risiko.uebersicht(modus), protokoll=risiko.protokoll(150))
     elif art == "papierkorb":
         await senden(session, "papierkorb", liste=papierkorb())
     elif art == "papierkorb_zurueck":
         eintrag = aus_papierkorb(str(m.get("id")))
         daten = eintrag["daten"]
-        if eintrag["art"] == "agent":
-            agenten.zurueck(daten)
-        elif eintrag["art"] == "api":
-            apis.zurueck(daten)
-        elif eintrag["art"] == "profil":
-            from .speicher import lesen, schreiben
+        try:
+            await _wiederherstellen(session, eintrag, daten)
+        except BaseException:
+            # Wiederherstellen fehlgeschlagen: Eintrag zurück in den Papierkorb, damit nichts verloren geht.
+            from .speicher import in_papierkorb
 
-            schreiben("profile.json", [item for item in lesen("profile.json", []) if item["id"] != daten["id"]] + [daten])
-        elif eintrag["art"] == "ordner":
-            liste = programm.ordner()
-            if daten["name"] not in liste["ordner"]:
-                programm.ordner_anlegen(daten["name"])
-            for gespraech in daten.get("gespraeche", []):
-                programm.ordner_zuordnen(gespraech, daten["name"])
-        elif eintrag["art"] == "gespraech":
-            neu = STUDIO.conversations.create(daten["titel"] + " (wiederhergestellt)", daten.get("modus") or "chat", "jarvis")
-            for nachricht in daten.get("nachrichten", []):
-                STUDIO.conversations.add(neu, nachricht["role"], nachricht["text"])
-            await session.send("studio_state", **await asyncio.to_thread(STUDIO.state))
-        elif eintrag["art"] == "wissen":
-            vorhanden = {item["name"]: item["id"] for item in KNOWLEDGE.collections()}
-            sammlung = vorhanden.get(daten["sammlung"]) or KNOWLEDGE.create(daten["sammlung"])
-            for dokument in daten.get("dokumente", []):
-                await asyncio.to_thread(KNOWLEDGE.add_text, sammlung, dokument["name"], dokument["text"], dokument["quelle"])
-            await session.send("studio_state", **await asyncio.to_thread(STUDIO.state))
-        elif eintrag["art"] == "szene":
-            k = smarthome.konfig()
-            k["szenen"] = [s for s in k["szenen"] if s["id"] != daten["id"]] + [daten]
-            smarthome.konfig_speichern(k)
-            await _smarthome_senden(session)
-        elif eintrag["art"] == "kalender":
-            from .speicher import lesen, schreiben
-
-            notizen = lesen("kalender.json", {})
-            notizen[daten["tag"]] = (notizen.get(daten["tag"], "") + "\n" + daten["text"]).strip()
-            schreiben("kalender.json", notizen)
+            in_papierkorb(eintrag["art"], eintrag["name"], daten)
+            raise
         await melden(f"„{eintrag['name']}“ wiederhergestellt.")
         await senden(session, "papierkorb", liste=papierkorb())
     elif art == "papierkorb_entfernen":
@@ -302,6 +388,96 @@ async def _handle(session, art, m):
         item = SCHEDULER.create(f"Starte den Agenten „{agent['name']}“.", m.get("at") or None,
                                 int(m.get("intervall")) if m.get("intervall") else None, f"Agent: {agent['name']}")
         await melden(f"Geplant: Agent „{agent['name']}“ am {item['due']}.")
+
+    # ---------------- B · Studio (Abläufe)
+    elif art == "ablaeufe":
+        await _ablaeufe_senden(session, protokoll=True)
+    elif art == "ablauf_speichern":
+        ablauf = await asyncio.to_thread(ablaeufe.speichern, m.get("ablauf") or {})
+        await _ablaeufe_senden(session, gespeichert=ablauf["id"])
+        if m.get("starten"):
+            ablaeufe.starten(session, ablauf, "manuell")
+        elif not m.get("still"):
+            await melden(f"Ablauf „{ablauf['name']}“ gespeichert.")
+    elif art == "ablauf_loeschen":
+        await asyncio.to_thread(ablaeufe.loeschen, str(m.get("id")))
+        await melden("Ablauf gelöscht – zurückholen unter System › Papierkorb.")
+        await _ablaeufe_senden(session)
+    elif art == "ablauf_kopieren":
+        ablauf = await asyncio.to_thread(ablaeufe.kopieren, str(m.get("id")))
+        await _ablaeufe_senden(session, gespeichert=ablauf["id"])
+    elif art == "ablauf_vorlage":
+        ablauf = await asyncio.to_thread(ablaeufe.aus_vorlage, str(m.get("name")))
+        await melden(f"Vorlage „{ablauf['name']}“ angelegt – passe sie an und speichere.")
+        await _ablaeufe_senden(session, gespeichert=ablauf["id"])
+    elif art == "ablauf_export":
+        await senden(session, "ablauf", export=await asyncio.to_thread(ablaeufe.exportieren, str(m.get("id"))))
+    elif art == "ablauf_import":
+        ablauf = await asyncio.to_thread(ablaeufe.importieren, m.get("daten"))
+        await melden(f"Ablauf „{ablauf['name']}“ importiert (ausgeschaltet, bis du ihn einschaltest).")
+        await _ablaeufe_senden(session, gespeichert=ablauf["id"])
+    elif art == "ablauf_starten":
+        ablauf = ablaeufe.finden(str(m.get("id")))
+        if ablauf is None or ablauf.get("id") != m.get("id"):
+            raise ValueError("Bitte den Ablauf zuerst speichern.")
+        ablaeufe.starten(session, ablauf, "manuell")
+    elif art == "ablauf_stoppen":
+        if not await ablaeufe.stoppen():
+            await melden("Es läuft gerade kein Ablauf.")
+        await _ablaeufe_senden(session, protokoll=True)
+
+    # ---------------- Welt (Karte, Navi, Live-Ebenen, Nachrichten)
+    elif art == "welt_orte":
+        await senden(session, "welt", orte=await welt.orte(m.get("text")), feld=str(m.get("feld") or "")[:10])
+    elif art == "welt_route":
+        try:
+            strecke = await welt.route(m.get("start"), m.get("ziel"), str(m.get("art") or "auto"))
+        except ValueError as fehler:
+            await senden(session, "welt", fehler=str(fehler), fehlerzeit=time.time())
+            raise
+        await senden(session, "welt", route=strecke)
+    elif art == "welt_ebene":
+        ebene = str(m.get("ebene") or "")
+        if ebene == "erdbeben":
+            daten = await welt.erdbeben()
+        elif ebene == "ereignisse":
+            daten = await welt.ereignisse()
+        elif ebene == "flugzeuge":
+            daten = await welt.flugzeuge(m.get("lat") or 50.1, m.get("lon") or 8.7, m.get("km") or 150)
+        else:
+            raise ValueError("Unbekannte Ebene.")
+        await senden(session, "welt", ebene={"name": ebene, "zeit": time.time(), **daten})
+    elif art == "welt_einstellungen":
+        e = await asyncio.to_thread(welt.einstellungen_speichern, m.get("daten")) if m.get("daten") else await asyncio.to_thread(welt.einstellungen)
+        await senden(session, "welt", einstellungen={**e, "streetview": _streetview_gesetzt()})
+    elif art == "welt_streetview":
+        await asyncio.to_thread(_streetview_speichern, m.get("schluessel"))
+        e = await asyncio.to_thread(welt.einstellungen)
+        await senden(session, "welt", einstellungen={**e, "streetview": _streetview_gesetzt()})
+    elif art == "welt_kosten":
+        e = welt.einstellungen_pruefen({**await asyncio.to_thread(welt.einstellungen), **(m.get("daten") or {})})
+        try:
+            sprit = await welt.spritpreise()
+        except ValueError as fehler:
+            sprit = {"preise": {}, "stand": "", "quelle": "", "fehler": str(fehler)}
+        zugpreis = m.get("zugpreis") if isinstance(m.get("zugpreis"), (int, float)) else None
+        kosten = welt.reisekosten(max(0.0, float(m.get("meter") or 0)), e, sprit["preise"], zugpreis)
+        await senden(session, "welt", kosten={**kosten, "sprit": sprit, "meter": m.get("meter")})
+    elif art == "welt_zug":
+        try:
+            await senden(session, "welt", zug=await welt.zug(m.get("start"), m.get("ziel")))
+        except ValueError as fehler:
+            await senden(session, "welt", zug={"fehler": str(fehler), "link": welt.bahn_link(m.get("start") or "", m.get("ziel") or "")})
+    elif art == "welt_unterkuenfte":
+        e = await asyncio.to_thread(welt.einstellungen)
+        try:
+            liste = await welt.unterkuenfte(m.get("lat"), m.get("lon"))
+            await senden(session, "welt", unterkuenfte={"liste": liste, "booking": welt.booking_link(m.get("name") or "", None, e["naechte"] or 1, e["personen"])})
+        except ValueError as fehler:
+            await senden(session, "welt", unterkuenfte={"liste": [], "fehler": str(fehler),
+                                                         "booking": welt.booking_link(m.get("name") or "", None, e["naechte"] or 1, e["personen"])})
+    elif art == "welt_news":
+        await senden(session, "welt", news=await welt.nachrichten(m.get("thema")))
 
     # ---------------- C · API-Befehle
     elif art == "apis":

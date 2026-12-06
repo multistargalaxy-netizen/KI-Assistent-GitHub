@@ -265,6 +265,9 @@ export function createReactor(designId) {
 
   let energy = 0
   let tilt = 0
+  let blickX = 0, blickY = 0  // Pupille folgt der Maus (pointer: -1 … 1)
+  const pupille = [pupilRim, coreCrosshair, halo, ...bars]
+  const ruhe = new Map(pupille.map(teil => [teil, teil.position.clone()]))
   let alarmGlow = 0
   let mood = 0
   return {
@@ -310,6 +313,18 @@ export function createReactor(designId) {
         palette, speaking)
       tilt = THREE.MathUtils.damp(tilt, still ? 0 : state.pointer?.current?.x ?? 0, 7, dt)
       optic.rotation.y = tilt * .075
+      // Blick: die Mitte des Auges wandert der Maus nach, die Ringe kippen leicht mit
+      const zielX = still ? 0 : Math.max(-1, Math.min(1, state.pointer?.current?.x ?? 0))
+      const zielY = still ? 0 : Math.max(-1, Math.min(1, state.pointer?.current?.y ?? 0))
+      blickX = THREE.MathUtils.damp(blickX, zielX, 6, dt)
+      blickY = THREE.MathUtils.damp(blickY, zielY, 6, dt)
+      optic.rotation.x = -blickY * .12
+      optic.rotation.y += blickX * .12
+      for (const teil of pupille) {
+        const basis = ruhe.get(teil)
+        teil.position.x = basis.x + blickX * .16
+        teil.position.y = basis.y + blickY * .16
+      }
       bars.forEach((bar, index) => {
         const fraction = index / bars.length
         const level = active ? bandLevel(state.bands, fraction, volume) : 0

@@ -3,7 +3,7 @@ import { WZ_SECTIONS } from './wzSections.js'
 import React, { useEffect, useRef, useState } from 'react'
 import { GRUPPEN, ZUGAENGE, gehZu, gruppeVon, oeffnen } from './zugangHilfe.js'
 
-export const STUDIO_SECTIONS = { modes: 'Modus', mission: 'Missionen', shortcuts: 'Kurzbefehle', presets: 'Persönlichkeiten', chats: 'Gespräche', files: 'Dateien', knowledge: 'Wissensarchiv', images: 'Bilder', schedule: 'Zeitplan', translate: 'Übersetzen', camera: 'Kamera', draw: 'Zeichnen', tools: 'Werkzeugliste', model: 'Lokale Modelle', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
+export const STUDIO_SECTIONS = { modes: 'Modus', mission: 'Missionen', shortcuts: 'Routinen', presets: 'Persönlichkeiten', chats: 'Gespräche', files: 'Dateien', knowledge: 'Wissensarchiv', images: 'Bilder', schedule: 'Zeitplan', translate: 'Übersetzen', camera: 'Kamera', draw: 'Zeichnen', tools: 'Werkzeugliste', model: 'Lokale Modelle', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
 
 const MEDIA_ACCEPT = '.png,.jpg,.jpeg,.webp,.bmp,.gif,.mp3,.wav,.m4a,.ogg,.flac,.aac,.wma,.opus,.mp4,.mkv,.webm,.mov,.avi,'
 const ACCEPT = MEDIA_ACCEPT + '.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.ini,.cfg,.toml,.log,.py,.js,.jsx,.ts,.tsx,.css,.scss,.java,.c,.h,.cpp,.hpp,.cs,.go,.rs,.php,.rb,.sh,.bat,.ps1,.sql,.kt,.swift,.lua,.r,.tex,.rtf,.srt,.vtt,.html,.htm,.pdf,.docx'
@@ -565,25 +565,48 @@ function Usage({ usage, send }) {
   </div>
 }
 
+const ROUTINE_VORLAGEN = [
+  ['Feierabend', ['Pausiere die Musik', 'Lautstärke auf 30 Prozent', 'Wie wird das Wetter morgen?', 'Welche Termine habe ich morgen?']],
+  ['Arbeitsbeginn', ['Lautstärke auf 40 Prozent', 'Welche Termine habe ich heute?', 'Öffne den Explorer']],
+  ['Film', ['Lautstärke auf 60 Prozent', 'Öffne YouTube']],
+  ['Konzentration', ['Pausiere die Musik', 'Zeige den Desktop', 'Warte 2 Sekunden', 'Öffne den Editor']],
+  ['Gaming', ['Lautstärke auf 70 Prozent', 'Öffne Steam']],
+]
+
 function Shortcuts({ studio, send }) {
   const [phrase, setPhrase] = useState('')
   const [steps, setSteps] = useState('')
+  const [editing, setEditing] = useState(null)
+  const reset = () => { setPhrase(''); setSteps(''); setEditing(null) }
   return <div className="studio-form">
-    <p className="studio-empty">Ein Stichwort startet mehrere Befehle nacheinander. Beispiel: „Feierabend“ → Musik pausieren, Wetter für morgen ansagen, Termine für morgen nennen. Einfach das Stichwort sagen oder tippen.</p>
+    <p className="studio-empty">Eine Routine startet mit einem Stichwort mehrere Befehle nacheinander – zum Beispiel „Feierabend“: Musik pausieren,
+      Lautstärke runter, Wetter und Termine für morgen. Starten per Sprache: „Feierabend“, „Starte Feierabend“ oder „Feierabend-Modus an“.
+      Ein Schritt „Warte 5 Sekunden“ legt eine Pause ein. Per Sprache anlegen: „Lege Routine Kino an: Lautstärke auf 60 Prozent, öffne Netflix“.</p>
+    <div className="routine-vorlagen" aria-label="Vorlagen">
+      <span className="wz-meta">Vorlage übernehmen:</span>
+      {ROUTINE_VORLAGEN.map(([name, schritte]) => <button key={name} type="button" className="secondary"
+        onClick={() => { setPhrase(name); setSteps(schritte.join('\n')); setEditing(null) }}>{name}</button>)}
+    </div>
     <label>Stichwort<input value={phrase} maxLength={80} placeholder="Feierabend" onChange={event => setPhrase(event.target.value)} /></label>
-    <label>Befehle (ein Befehl pro Zeile)<textarea rows={4} value={steps} placeholder={'Pausiere die Musik\nWie wird das Wetter morgen?\nWelche Termine habe ich morgen?'} onChange={event => setSteps(event.target.value)} /></label>
-    <div className="studio-actions"><button type="button" className="send" disabled={!phrase.trim() || !steps.trim()}
-      onClick={() => { send('studio_shortcut_save', { phrase, steps: steps.split('\n').map(line => line.trim()).filter(Boolean) }); setPhrase(''); setSteps('') }}>Kurzbefehl speichern</button></div>
+    <label>Befehle (ein Befehl pro Zeile, höchstens 12)<textarea rows={5} value={steps}
+      placeholder={'Pausiere die Musik\nLautstärke auf 30 Prozent\nWarte 2 Sekunden\nWie wird das Wetter morgen?'} onChange={event => setSteps(event.target.value)} /></label>
+    <div className="studio-actions">
+      <button type="button" className="send" disabled={!phrase.trim() || !steps.trim()}
+        onClick={() => { send('studio_shortcut_save', { phrase, steps: steps.split('\n').map(line => line.trim()).filter(Boolean), id: editing }); reset() }}>
+        {editing ? 'Änderung speichern' : 'Routine speichern'}</button>
+      {(editing || phrase || steps) && <button type="button" className="secondary" onClick={reset}>Abbrechen</button>}
+    </div>
     <div className="studio-list">
-      {studio.shortcuts.map(item => <div key={item.id} className="studio-row">
+      {studio.shortcuts.map(item => <div key={item.id} className="studio-row" data-editing={editing === item.id || undefined}>
         <div className="studio-row-main"><strong>„{item.phrase}“</strong><span>{item.steps.join(' → ')}</span></div>
         <div className="studio-row-tools">
           <button type="button" className="text-button" onClick={() => send('studio_shortcut_run', { id: item.id })}>Ausführen</button>
-          <button type="button" className="text-button" onClick={() => { setPhrase(item.phrase); setSteps(item.steps.join('\n')); send('studio_shortcut_delete', { id: item.id }) }}>Bearbeiten</button>
-          <button type="button" className="text-button danger" onClick={() => send('studio_shortcut_delete', { id: item.id })}>Löschen</button>
+          <button type="button" className="text-button" onClick={() => { setPhrase(item.phrase); setSteps(item.steps.join('\n')); setEditing(item.id) }}>Bearbeiten</button>
+          <button type="button" className="text-button danger" title="Landet im Papierkorb (System › Papierkorb) und lässt sich zurückholen"
+            onClick={() => { if (editing === item.id) reset(); send('studio_shortcut_delete', { id: item.id }) }}>Löschen</button>
         </div>
       </div>)}
-      {!studio.shortcuts.length && <p className="studio-empty">Noch keine Kurzbefehle.</p>}
+      {!studio.shortcuts.length && <p className="studio-empty">Noch keine Routinen. Nimm oben eine Vorlage oder lege eine eigene an.</p>}
     </div>
   </div>
 }

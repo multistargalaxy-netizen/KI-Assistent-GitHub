@@ -531,7 +531,7 @@ function Sprache({ wz, send }) {
 }
 
 // ---------------------------------------------------------------- Papierkorb von Solaris
-const KIND = { gespraech: 'Gespräch', wissen: 'Wissensarchiv', agent: 'Agent', api: 'API-Befehl', profil: 'Profil', ordner: 'Gesprächsordner', kalender: 'Kalendernotiz', szene: 'Smart-Home-Szene' }
+const KIND = { gespraech: 'Gespräch', wissen: 'Wissensarchiv', agent: 'Agent', api: 'API-Befehl', profil: 'Profil', ordner: 'Gesprächsordner', kalender: 'Kalendernotiz', szene: 'Smart-Home-Szene', ablauf: 'Studio-Ablauf' }
 function Papierkorb({ wz, send }) {
   const data = wz.papierkorb ?? {}
   useEffect(() => { send('wz_papierkorb', {}) }, [])
@@ -675,6 +675,8 @@ function SmartHome({ wz, send }) {
 // ---------------------------------------------------------------- Sprachbefehle (Übersicht zum Nachschlagen)
 const SPRACHBEFEHLE = [
   ['Solaris bedienen', 'Öffnen, wechseln und Hilfe', ['Öffne Smart Home', 'Öffne den Kalender', 'Neues Gespräch', 'Was kann ich sagen?', 'Stopp (unterbricht die Sprachausgabe)']],
+  ['Not-Halt, Routinen & Sicherheit', 'Alles anhalten, mehrere Befehle auf ein Wort, festlegen was Solaris darf', ['Not-Halt (hält alles Automatische an)', 'Alles stopp', 'Not-Halt aufheben', 'Feierabend (startet die Routine „Feierabend“)', 'Starte den Gaming-Modus', 'Lege Routine Kino an: Lautstärke auf 60 Prozent, öffne Netflix', 'Öffne Routinen', 'Öffne Sicherheit (Risikostufen und Protokoll)']],
+  ['Diktieren', 'Rechte Strg-Taste halten, sprechen, loslassen – der Text erscheint im aktiven Programm (Taste wählbar unter Stimme & Sicherheit)', ['… Satz diktieren … neue Zeile … weiter diktieren', '… neuer Absatz …', 'Öffne Diktieren (Einstellungen)']],
   ['Zuhause', 'Licht, Steckdosen und Szenen', ['Mach das Licht im Wohnzimmer an', 'Licht auf 50 Prozent', 'Licht in Blau', 'Szene Abend', 'Alles aus']],
   ['Alltag', 'Timer, Termine, Tagesablauf', ['Stell einen Timer auf 10 Minuten', 'Erinnere mich um 18 Uhr an das Essen', 'Guten Morgen (Tagesüberblick)', 'Gute Nacht (Schlafmodus)']],
   ['Programme & Ordner', 'Jedes installierte Programm – Solaris sucht im Startmenü', ['Öffne den Explorer', 'Starte OBS', 'Öffne Steam', 'Öffne Downloads', 'Öffne Laufwerk E', 'Öffne den Editor vom PC', 'Öffne Bluetooth']],
@@ -683,6 +685,55 @@ const SPRACHBEFEHLE = [
   ['Fenster', 'Programme nach vorne holen oder ordnen', ['Wechsle zu Chrome', 'Hol Spotify nach vorne', 'Minimiere Firefox', 'Maximiere Chrome', 'Schließe Notepad', 'Zeig den Desktop', 'Alle Fenster wiederherstellen']],
   ['PC & System', 'Mit ✓ gekennzeichnet: Solaris fragt vorher nach Freigabe', ['Mach einen Screenshot', 'Wie viel Speicher ist frei?', 'Bildschirm aus', 'Sperre den PC', 'Beende Steam ✓', 'Leere den Papierkorb ✓', 'Starte den PC neu ✓', 'PC herunterfahren ✓', 'Leg den PC schlafen ✓', 'Neustart abbrechen']],
 ]
+
+const STUFEN = ['sicher', 'hinweis', 'fragen', 'verboten']
+const STUFEN_TEXT = { sicher: 'Sicher', hinweis: 'Hinweis', fragen: 'Fragen', verboten: 'Verboten' }
+const ERGEBNIS_TEXT = { ausgefuehrt: 'ausgeführt', hinweis: 'ohne Nachfrage', erteilt: 'freigegeben', abgelehnt: 'abgelehnt', blockiert: 'blockiert' }
+const MODUS_TEXT = { fragen: 'Immer fragen', faehigkeiten: 'Nach Risikostufen', alles: 'Alles automatisch (außer PC ein/aus)' }
+const RISKANT = new Set(['pc_ein_aus', 'dateien', 'code', 'senden', 'maus_tastatur', 'browser'])
+
+function Sicherheit({ wz, send }) {
+  const d = wz.sicherheit ?? {}
+  useEffect(() => { send('wz_sicherheit', {}) }, [])
+  return <div className="wz sicherheit">
+    <p className="studio-empty">Hier legst du fest, was Solaris ohne Rückfrage darf. <strong>Sicher</strong> = einfach ausführen ·
+      <strong> Hinweis</strong> = ausführen und kurz anzeigen · <strong>Fragen</strong> = erst nach deiner Freigabe ·
+      <strong> Verboten</strong> = nie ausführen. Alles außer „Sicher“ landet unten im Protokoll.</p>
+    <p className="wz-meta">Hauptschalter „Freigabe“ unten in der Befehlsleiste: <strong>{MODUS_TEXT[d.modus] ?? '…'}</strong>
+      {d.modus === 'fragen' && ' – alles, was nicht verboten ist, braucht gerade eine Freigabe.'}
+      {d.modus === 'alles' && ' – „Fragen“ wird gerade zu „Hinweis“, nur PC ein/aus fragt weiter.'}</p>
+    <div className="sicherheit-gruppen">
+      {(d.gruppen ?? []).map(g => <div key={g.id} className="sicherheit-gruppe">
+        <div className="sicherheit-text"><strong>{g.name}</strong><span>{g.beschreibung}</span>
+          {g.wirksam !== g.stufe && <small>Gilt jetzt: {STUFEN_TEXT[g.wirksam]} (wegen Hauptschalter)</small>}
+          {RISKANT.has(g.id) && ['sicher', 'hinweis'].includes(g.stufe) && <small className="sicherheit-warnung">⚠ Läuft ohne Rückfrage – nur wenn du dir sicher bist.</small>}
+        </div>
+        <div className="sicherheit-stufen" role="group" aria-label={'Stufe für ' + g.name}>
+          {STUFEN.map(stufe => <button type="button" key={stufe} className="secondary" data-stufe={stufe} aria-pressed={g.stufe === stufe}
+            disabled={g.erlaubt && !g.erlaubt.includes(stufe)}
+            title={g.erlaubt && !g.erlaubt.includes(stufe) ? 'Aus Sicherheitsgründen nicht möglich – fragt immer nach' : stufe === g.standard ? 'Standard' : undefined}
+            onClick={() => send('wz_sicherheit_setzen', { gruppe: g.id, stufe })}>{STUFEN_TEXT[stufe]}{stufe === g.standard ? ' ·' : ''}</button>)}
+        </div>
+      </div>)}
+    </div>
+    <div className="studio-actions">
+      <button type="button" className="secondary" onClick={() => send('wz_sicherheit_zuruecksetzen', {})}>Alle auf Standard (·)</button>
+    </div>
+    <h3 className="sicherheit-titel">Protokoll</h3>
+    <div className="studio-actions">
+      <button type="button" className="secondary" onClick={() => send('wz_sicherheit', {})}>Aktualisieren</button>
+      {!!d.protokoll?.length && <button type="button" className="secondary" onClick={() => send('wz_sicherheit_protokoll_leeren', {})}>Protokoll leeren</button>}
+    </div>
+    <ul className="sicherheit-protokoll">
+      {(d.protokoll ?? []).map((e, i) => <li key={e.id ?? `${e.zeit}-${e.aktion}-${i}`} data-ergebnis={e.ergebnis}>
+        <time>{new Date(e.zeit * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>
+        <span className="sicherheit-aktion">{e.aktion}</span><span className="wz-meta">{e.gruppe_name}{e.quelle !== 'Solaris' ? ' · ' + e.quelle : ''}</span>
+        <b>{ERGEBNIS_TEXT[e.ergebnis] ?? e.ergebnis}</b>
+      </li>)}
+      {!d.protokoll?.length && <li className="studio-empty">Noch keine Einträge.</li>}
+    </ul>
+  </div>
+}
 
 function Sprachbefehle() {
   const [filter, setFilter] = useState('')
@@ -729,6 +780,7 @@ export default function WerkzeugPanel({ section, wz, send }) {
     {section === 'smarthome' && <SmartHome wz={wz} send={send} />}
     {section === 'uebersicht' && <Uebersicht wz={wz} send={send} />}
     {section === 'sprachbefehle' && <Sprachbefehle />}
+    {section === 'sicherheit' && <Sicherheit wz={wz} send={send} />}
   </>
 }
 

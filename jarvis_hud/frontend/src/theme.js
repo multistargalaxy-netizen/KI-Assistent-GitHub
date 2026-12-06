@@ -136,4 +136,7 @@ export function applyTheme({ color = null, background = 'stadt' } = {}) {
     })
   }
   document.documentElement.style.setProperty('--theme-accent', color || '#39c6f0')
+  // Neue Oberfläche (Zentrale): gewähltes Hintergrundbild als eigene Ebene unter dem Glas
+  document.documentElement.style.setProperty('--zj-bild', backgroundCss || 'none')
+  document.documentElement.dataset.hintergrund = backgroundCss ? background : 'ohne'
 }

@@ -179,8 +179,23 @@ class AssistantService:
         await self.emit_notices()
 
     async def scheduled_briefing(self):
+        # Not-Halt: geplantes Briefing auslassen. Timer und Erinnerungen, die der Nutzer selbst gestellt hat, bleiben hörbar.
+        try:
+            from jarvis.routinen import nothalt_aktiv
+
+            if nothalt_aktiv():
+                return
+        except ImportError:
+            pass
         now = datetime.now(self.zone)
         text = await self.briefing()
+        try:  # Not-Halt kann während des Zusammenstellens ausgelöst worden sein
+            from jarvis.routinen import nothalt_aktiv
+
+            if nothalt_aktiv():
+                return
+        except ImportError:
+            pass
         if await asyncio.to_thread(self.store.brief, int(now.timestamp()), now.date().isoformat(), text):
             await self.emit_notices()
 

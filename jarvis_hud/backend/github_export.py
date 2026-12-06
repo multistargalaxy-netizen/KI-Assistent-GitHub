@@ -302,6 +302,15 @@ def version_pflegen(target):
     return daten["version"]
 
 
+def _erste_datei(kandidaten, muster):
+    """Erste vorhandene Datei: zuerst die bekannten Namen, sonst die einzige passende im Hauptordner."""
+    for pfad in kandidaten:
+        if pfad.is_file():
+            return pfad
+    treffer = sorted(EDITION.glob(muster))
+    return treffer[0] if len(treffer) == 1 else None
+
+
 def launcher_names():
     try:
         files = json.loads((HUD / ".runtime/startdateien.json").read_text(encoding="utf-8")).get("files")
@@ -317,6 +326,13 @@ def main():
     parser.add_argument("--ziel", default=str(EDITION.parent / "KI-Assistent-GitHub"))
     args = parser.parse_args()
     target = Path(args.ziel)
+    # Startdatei und Notfall-Datei aus dem letzten Export merken – falls sie hier fehlen, bleiben sie erhalten
+    alte_startdateien = {}
+    for name in (NEUTRAL["exe"], NEUTRAL["notfall"]):
+        try:
+            alte_startdateien[name] = (target / name).read_bytes()
+        except OSError:
+            pass
     if target.exists():
         # Nur einen früheren Export ersetzen – nie einen fremden Ordner.
         if not (target / "Installieren.bat").is_file():
@@ -359,15 +375,18 @@ def main():
             shutil.copy2(EDITION / name, target / name)
 
     names = launcher_names()
-    exe = EDITION / names.get("exe", LEGACY["exe"])
-    if not exe.is_file():
-        exe = EDITION / LEGACY["exe"]
-    if exe.is_file():
+    exe = _erste_datei([EDITION / names.get("exe", LEGACY["exe"]), EDITION / LEGACY["exe"]], "*.exe")
+    if exe:
         shutil.copy2(exe, target / NEUTRAL["exe"])
+    elif NEUTRAL["exe"] in alte_startdateien:
+        (target / NEUTRAL["exe"]).write_bytes(alte_startdateien[NEUTRAL["exe"]])
     (target / NEUTRAL["start"]).write_text(START, encoding="utf-8", newline="\r\n")
-    emergency = EDITION / names.get("notfall", LEGACY["notfall"])
-    if emergency.is_file():
-        label = Path(names.get("exe", "")).stem.rstrip(".")
+    emergency = _erste_datei([EDITION / names.get("notfall", LEGACY["notfall"]), EDITION / LEGACY["notfall"]],
+                             "* Notfall-Rueckgaengig.bat")
+    if not emergency and NEUTRAL["notfall"] in alte_startdateien:
+        (target / NEUTRAL["notfall"]).write_bytes(alte_startdateien[NEUTRAL["notfall"]])
+    if emergency:
+        label = Path(emergency.name).stem.replace(" Notfall-Rueckgaengig", "").rstrip(".")
         text = emergency.read_text(encoding="utf-8", errors="replace")
         text = re.sub(r"J\.A\.R\.V\.I\.S\.?|JARVIS" + (r"|\b" + re.escape(label) + r"\b" if label else ""), "KI-Assistent", text)
         (target / NEUTRAL["notfall"]).write_text(text, encoding="utf-8", newline="\r\n")
@@ -378,6 +397,9 @@ def main():
     anleitung = re.sub(r"\*\*|`", "", README)
     (target / "Anleitung.txt").write_text(anleitung, encoding="utf-8-sig", newline="\r\n")
 
+    for name in (NEUTRAL["exe"], NEUTRAL["notfall"]):
+        if not (target / name).is_file():
+            print(f"  ACHTUNG: {name} fehlt im Export – bitte NICHT hochladen und Bescheid geben.")
     print(f"\nFertig: {target}")
     print(f"  {copied} Programmdateien, dazu Installer, Startdateien, README und .gitignore.")
     if too_big:

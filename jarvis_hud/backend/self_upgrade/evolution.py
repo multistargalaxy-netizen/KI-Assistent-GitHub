@@ -270,7 +270,7 @@ async def undo_upgrade(session):
     async with LOCK:
         if not LAST.is_file():
             raise ValueError("Es gibt kein rückgängig machbares Upgrade.")
-        if not await session.approve(uuid4().hex, "JARVIS · Upgrade rückgängig machen", {"Aktion": "Lokales Git-Backup wiederherstellen und JARVIS neu starten"}):
+        if not await session.freigeben("code", uuid4().hex, "JARVIS · Upgrade rückgängig machen", {"Aktion": "Lokales Git-Backup wiederherstellen und JARVIS neu starten"}):
             return
         await asyncio.to_thread(undo)
         await session.send("evolve_state", phase="undone", undo=False)
@@ -326,12 +326,30 @@ async def _install(session, patch, before, snapshot, steps, fix_path=None, tests
         automatic = mode == "alles" or (mode == "faehigkeiten" and only_commands)
         await session.send("evolve_state", phase="approval", steps=steps, undo=LAST.is_file())
         if automatic:
+            from jarvis.routinen import nothalt_aktiv, NOTHALT_HINWEIS
+
+            if nothalt_aktiv():
+                await session.send("evolve_state", phase="cancelled", undo=LAST.is_file())
+                return "Upgrade nicht eingebaut. " + NOTHALT_HINWEIS
+            if await session.gesperrt("code", uuid4().hex, "JARVIS · Selbst-Upgrade installieren"):
+                await session.send("evolve_state", phase="cancelled", undo=LAST.is_file())
+                return "Upgrade blockiert – „Code & Selbst-Upgrade“ ist unter System › Sicherheit verboten."
             await session.send("forge_notice", text="Automatisch freigegeben (Freigabe-Modus: "
                                + ("alles automatisch" if mode == "alles" else "kleine Fähigkeiten automatisch")
                                + "). Rückgängig machen geht jederzeit.")
-        elif not await session.approve(uuid4().hex, "JARVIS · Selbst-Upgrade installieren", {"Dateien": ", ".join(str(path) for path in patch), "Diff": diff[:6500], "Sicherung": "Lokaler Git-Checkpoint vor der Aktivierung"}):
+        elif not await session.freigeben("code", uuid4().hex, "JARVIS · Selbst-Upgrade installieren", {"Dateien": ", ".join(str(path) for path in patch), "Diff": diff[:6500], "Sicherung": "Lokaler Git-Checkpoint vor der Aktivierung"}):
             await session.send("evolve_state", phase="cancelled", undo=LAST.is_file())
             return "Upgrade abgelehnt."
+        # Unmittelbar vor dem Einbau noch einmal: Not-Halt oder Verbot können während der Meldung/Freigabe gekommen sein.
+        from jarvis.routinen import nothalt_aktiv as _nothalt, NOTHALT_HINWEIS as _HINWEIS
+        from jarvis import risiko as _risiko
+
+        if _nothalt():
+            await session.send("evolve_state", phase="cancelled", undo=LAST.is_file())
+            return "Upgrade nicht eingebaut. " + _HINWEIS
+        if _risiko.wirksam("code", mode) == "verboten":
+            await session.send("evolve_state", phase="cancelled", undo=LAST.is_file())
+            return "Upgrade blockiert – „Code & Selbst-Upgrade“ ist unter System › Sicherheit verboten."
         commit = await asyncio.to_thread(apply_upgrade, patch, snapshot, build)
     if fix_path is not None:
         marker = {"text": f"{fix_path.name} nach Prüfung repariert.", "checkpoint": commit[:8]}

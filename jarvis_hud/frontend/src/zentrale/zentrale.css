@@ -1,0 +1,362 @@
+/* Solaris · Zentrale: Kopfleiste, Schiene, Widgets, lebendiger Kern, Chat.
+   Alles ist unter .zj gekapselt, damit die klassische Oberfläche unberührt bleibt.
+   --zj-akzent kommt aus der Solaris-Farbe; alle anderen Farben werden daraus abgeleitet. */
+
+.zj {
+  --zj-akzent: #36d6ff;
+  --zj-akzent-weich: color-mix(in srgb, var(--zj-akzent) 16%, transparent);
+  --zj-akzent-mittel: color-mix(in srgb, var(--zj-akzent) 40%, transparent);
+  --zj-akzent-glanz: color-mix(in srgb, var(--zj-akzent) 70%, white);
+  --zj-grund: #04070c;
+  --zj-flaeche: rgba(255, 255, 255, 0.045);
+  --zj-flaeche-2: rgba(255, 255, 255, 0.08);
+  --zj-rand: rgba(255, 255, 255, 0.10);
+  --zj-rand-stark: rgba(255, 255, 255, 0.18);
+  --zj-text: #e8f1f8;
+  --zj-leise: #8a9bab;
+  --zj-gefahr: #ff5d6c;
+  --zj-gut: #5dffa8;
+  --zj-warn: #ffc65d;
+  --zj-radius: 16px;
+  --zj-radius-klein: 10px;
+  --zj-blur: blur(18px) saturate(140%);
+  --zj-schatten: 0 18px 50px rgba(0, 0, 0, .45);
+  position: fixed; inset: 0; z-index: 1; overflow: hidden;
+  display: grid;
+  grid-template-columns: 72px minmax(200px, 240px) 1fr minmax(320px, 30vw);
+  grid-template-rows: 60px minmax(0, 1fr) 22px;
+  grid-template-areas: "kopf kopf kopf kopf" "schiene widgets buehne chat" "schiene fuss fuss fuss";
+  gap: 12px; padding: 12px;
+  color: var(--zj-text); font: 15px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  background:
+    radial-gradient(1100px 700px at 15% -10%, color-mix(in srgb, var(--zj-akzent) 14%, transparent), transparent 60%),
+    radial-gradient(900px 600px at 110% 110%, color-mix(in srgb, var(--zj-akzent) 9%, transparent), transparent 60%),
+    var(--zj-grund);
+}
+.zj[data-schema="hell"] {
+  --zj-grund: #eef3f8; --zj-flaeche: rgba(255, 255, 255, .72); --zj-flaeche-2: rgba(255, 255, 255, .9);
+  --zj-rand: rgba(10, 30, 50, .12); --zj-rand-stark: rgba(10, 30, 50, .22); --zj-text: #0f1a24; --zj-leise: #5b6b7a;
+  --zj-akzent-glanz: color-mix(in srgb, var(--zj-akzent) 75%, black); --zj-schatten: 0 18px 40px rgba(20, 40, 70, .15);
+}
+.zj * { box-sizing: border-box; }
+.zj [hidden] { display: none !important; }
+.zj .zj-glas { background: var(--zj-flaeche); border: 1px solid var(--zj-rand); border-radius: var(--zj-radius);
+  backdrop-filter: var(--zj-blur); -webkit-backdrop-filter: var(--zj-blur); box-shadow: var(--zj-schatten); }
+.zj .zj-leise { color: var(--zj-leise); }
+.zj button { font: inherit; color: inherit; }
+
+/* Kern: Leinwand hinter allem */
+.zj .zj-kern { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.zj > :not(.zj-kern):not(.resize-edges) { position: relative; z-index: 1; }
+
+/* Kopfleiste (im Desktop-Fenster zugleich Griff zum Verschieben) */
+.zj .zj-kopf { grid-area: kopf; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 16px; min-width: 0; user-select: none; }
+.zj .zj-marke svg, .zj .zj-marke img { width: 26px; height: 26px; flex: none; }
+.zj .zj-marke { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .14em; white-space: nowrap; }
+.zj .zj-ring { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--zj-akzent);
+  box-shadow: 0 0 14px var(--zj-akzent), inset 0 0 8px var(--zj-akzent-mittel); flex: none; }
+.zj .zj-abzeichen { padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; letter-spacing: .06em;
+  border: 1px solid color-mix(in srgb, var(--zj-gut) 60%, transparent); color: var(--zj-gut); background: color-mix(in srgb, var(--zj-gut) 10%, transparent); }
+.zj .zj-abzeichen[data-art="aus"] { border-color: var(--zj-rand-stark); color: var(--zj-leise); background: none; }
+.zj .zj-abzeichen[data-art="halt"] { border-color: var(--zj-gefahr); color: #ffd0c8; background: color-mix(in srgb, var(--zj-gefahr) 18%, transparent); }
+.zj .zj-zustand { color: var(--zj-leise); font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.zj .zj-luecke { flex: 1; min-width: 8px; align-self: stretch; }
+.zj .zj-kopf-knoepfe { display: flex; align-items: center; gap: 6px; }
+.zj .zj-fenster { display: flex; gap: 2px; margin-left: 6px; }
+.zj .zj-fenster button { width: 34px; height: 30px; border: 0; border-radius: 8px; background: none; cursor: pointer; color: var(--zj-leise); }
+.zj .zj-fenster button:hover { background: var(--zj-flaeche-2); color: var(--zj-text); }
+.zj .zj-fenster button.zj-zu:hover { background: color-mix(in srgb, var(--zj-gefahr) 70%, transparent); color: #fff; }
+
+/* Knöpfe */
+.zj .zj-knopf { display: inline-flex; align-items: center; gap: 8px; background: var(--zj-akzent-weich); border: 1px solid var(--zj-akzent-mittel);
+  border-radius: 999px; padding: 7px 16px; cursor: pointer; transition: background .15s, transform .1s; white-space: nowrap; }
+.zj .zj-knopf:hover { background: var(--zj-akzent-mittel); }
+.zj .zj-knopf:active { transform: scale(.97); }
+.zj .zj-knopf:disabled { opacity: .5; cursor: default; }
+.zj .zj-knopf.zj-leer { background: none; border-color: var(--zj-rand-stark); }
+.zj .zj-knopf.zj-gefahr { border-color: var(--zj-gefahr); background: color-mix(in srgb, var(--zj-gefahr) 14%, transparent); }
+.zj .zj-knopf.zj-rund { width: 40px; height: 40px; padding: 0; justify-content: center; flex: none; }
+.zj .zj-knopf.zj-klein { padding: 4px 12px; font-size: .85rem; }
+.zj .zj-knopf[aria-pressed="true"] { background: var(--zj-akzent-mittel); box-shadow: 0 0 16px var(--zj-akzent-mittel); }
+.zj .zj-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Schiene */
+.zj .zj-schiene { grid-area: schiene; display: flex; flex-direction: column; gap: 6px; padding: 8px 6px; overflow-y: auto; }
+.zj .zj-schiene button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; border: 1px solid transparent;
+  border-radius: 12px; background: none; color: var(--zj-leise); font-size: .68rem; cursor: pointer; }
+.zj .zj-schiene button:hover { color: var(--zj-text); background: var(--zj-flaeche-2); }
+.zj .zj-schiene button[aria-pressed="true"] { color: var(--zj-text); background: var(--zj-akzent-weich); border-color: var(--zj-akzent-mittel); }
+.zj .zj-schiene .zj-unten { margin-top: auto; }
+
+/* Widgets */
+.zj .zj-widgets { grid-area: widgets; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; padding-right: 2px; }
+.zj .zj-widget { padding: 14px 16px; }
+.zj .zj-widget h2 { margin: 0 0 6px; font-size: .7rem; font-weight: 700; letter-spacing: .16em; color: var(--zj-leise); text-transform: uppercase; }
+.zj .zj-gross { font-size: 2rem; font-weight: 300; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.zj .zj-balken { margin: 6px 0 8px; }
+.zj .zj-balken span { display: block; font-size: .85rem; }
+.zj .zj-balken i { display: block; height: 4px; margin-top: 4px; border-radius: 4px; background: var(--zj-flaeche-2); overflow: hidden; }
+.zj .zj-balken i b { display: block; height: 100%; border-radius: inherit; background: var(--zj-akzent); box-shadow: 0 0 10px var(--zj-akzent-mittel);
+  transition: width .6s ease; }
+.zj .zj-balken[data-hoch] i b { background: var(--zj-warn); }
+.zj .zj-liste { margin: 0; padding-left: 18px; font-size: .86rem; }
+.zj .zj-liste li { margin: 3px 0; }
+
+/* Bühne (frei; hier liegt die Mitte des Kerns) */
+.zj .zj-buehne { grid-area: buehne; position: relative; display: flex; align-items: flex-end; justify-content: center; min-width: 0; pointer-events: none; }
+.zj .zj-untertitel { max-width: 640px; margin-bottom: 24px; padding: 8px 16px; border-radius: 12px; text-align: center; font-size: 1.02rem;
+  background: color-mix(in srgb, var(--zj-grund) 55%, transparent); text-shadow: 0 1px 8px #000; }
+.zj .zj-untertitel:empty { display: none; }
+
+/* Chat */
+.zj .zj-chat { grid-area: chat; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.zj .zj-chat[data-zu] { visibility: hidden; }
+.zj .zj-nachrichten { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
+.zj .zj-nachricht { max-width: 92%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.zj .zj-nachricht[data-rolle="user"] { align-self: flex-end; background: var(--zj-akzent-weich); border: 1px solid var(--zj-akzent-mittel); border-bottom-right-radius: 4px; }
+.zj .zj-nachricht[data-rolle="jarvis"] { align-self: flex-start; background: var(--zj-flaeche-2); border: 1px solid var(--zj-rand); border-bottom-left-radius: 4px; }
+.zj .zj-nachricht small { display: block; margin-bottom: 2px; font-size: .68rem; letter-spacing: .12em; color: var(--zj-leise); }
+.zj .zj-willkommen { margin: auto; text-align: center; color: var(--zj-leise); }
+.zj .zj-willkommen strong { display: block; color: var(--zj-text); font-size: 1.15rem; font-weight: 500; }
+.zj .zj-arbeit { align-self: flex-start; color: var(--zj-leise); font-size: .88rem; }
+.zj .zj-arbeit::after { content: " ●"; animation: zj-puls 1s ease-in-out infinite; }
+.zj .zj-eingabe { display: flex; align-items: flex-end; gap: 8px; padding: 10px; border-top: 1px solid var(--zj-rand); }
+.zj .zj-eingabe textarea { flex: 1; min-height: 40px; max-height: 160px; resize: none; padding: 9px 14px; border-radius: 20px; font: inherit;
+  color: var(--zj-text); background: color-mix(in srgb, var(--zj-grund) 70%, transparent); border: 1px solid var(--zj-rand-stark); }
+.zj .zj-eingabe textarea:focus { outline: none; border-color: var(--zj-akzent); box-shadow: 0 0 0 3px var(--zj-akzent-weich); }
+.zj .zj-mikro[data-phase="listening"], .zj .zj-mikro[data-phase="recording"], .zj .zj-mikro[data-phase="conversation"] {
+  background: var(--zj-akzent-mittel); box-shadow: 0 0 18px var(--zj-akzent); }
+
+/* Fuß */
+.zj .zj-fuss { grid-area: fuss; display: flex; justify-content: center; gap: 12px; font-size: .72rem; color: var(--zj-leise); }
+.zj .zj-fuss button { border: 0; background: none; color: var(--zj-akzent-glanz); cursor: pointer; font-size: inherit; text-decoration: underline; padding: 0; }
+
+/* Hinweise oben */
+.zj .zj-hinweis { padding: 3px 10px; border-radius: 8px; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32vw;
+  border: 1px solid var(--zj-akzent-mittel); background: var(--zj-akzent-weich); }
+.zj .zj-hinweis[data-fehler] { border-color: var(--zj-gefahr); background: color-mix(in srgb, var(--zj-gefahr) 16%, transparent); }
+
+@keyframes zj-puls { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .zj .zj-arbeit::after { animation: none; } }
+
+/* Schmale Fenster: erst Widgets weg, dann liegt der Chat über dem Kern */
+@media (max-width: 1150px) {
+  .zj { grid-template-columns: 72px 1fr minmax(300px, 40vw); grid-template-areas: "kopf kopf kopf" "schiene buehne chat" "schiene fuss fuss"; }
+  .zj .zj-widgets { display: none; }
+}
+@media (max-width: 760px) {
+  .zj { grid-template-columns: 56px 1fr; grid-template-areas: "kopf kopf" "schiene chat" "schiene fuss"; gap: 8px; padding: 8px; }
+  .zj .zj-buehne { display: none; }
+  .zj .zj-chat { background: color-mix(in srgb, var(--zj-grund) 70%, transparent); }
+  .zj .zj-zustand, .zj .zj-hinweis { display: none; }
+}
+
+/* ---------------------------------------------------------------- Seite (alle Bereiche außerhalb der Zentrale) */
+.zj.zj-seite { display: flex; flex-direction: column; gap: 18px; padding: 18px clamp(12px, 4vw, 64px) 18px; }
+.zj .zj-seitenkopf { display: flex; align-items: center; gap: 18px; max-width: 1240px; width: 100%; margin: 0 auto; user-select: none; }
+.zj .zj-seitenring { width: 64px; height: 64px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  border: 2px solid var(--zj-akzent); box-shadow: 0 0 24px var(--zj-akzent), inset 0 0 18px var(--zj-akzent-mittel); }
+.zj .zj-seitenring svg, .zj .zj-seitenring img { width: 38px; height: 38px; }
+.zj .zj-seitentitel { flex: 1; min-width: 0; }
+.zj .zj-seitentitel h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: .01em; }
+.zj .zj-seitentitel p { margin: 2px 0 0; font-size: .9rem; }
+.zj .zj-link { border: 0; background: none; padding: 0; color: var(--zj-akzent-glanz); text-decoration: underline; cursor: pointer; font-size: inherit; }
+.zj .zj-seitenraster { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 290px) 1fr; gap: 18px;
+  max-width: 1240px; width: 100%; margin: 0 auto; }
+
+.zj .zj-bereiche { padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.zj .zj-bereich { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 1px solid transparent; border-radius: 12px;
+  background: none; text-align: left; cursor: pointer; color: var(--zj-text); }
+.zj .zj-bereich:hover { background: var(--zj-flaeche-2); }
+.zj .zj-bereich .zj-ic { color: var(--zj-akzent-glanz); width: 18px; height: 18px; }
+.zj .zj-bereich span { flex: 1; }
+.zj .zj-zahl { font-style: normal; font-size: .72rem; color: var(--zj-leise); }
+.zj .zj-bereichsgruppe[data-offen] > .zj-bereich, .zj .zj-bereich[aria-current="page"] {
+  background: var(--zj-akzent-weich); border-color: var(--zj-akzent-mittel); }
+.zj .zj-unterpunkte { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 8px 22px; padding-left: 12px; border-left: 1px solid var(--zj-rand-stark); }
+.zj .zj-unterpunkte button { padding: 6px 10px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; color: var(--zj-leise); font-size: .9rem; }
+.zj .zj-unterpunkte button:hover { color: var(--zj-text); background: var(--zj-flaeche-2); }
+.zj .zj-unterpunkte button[aria-current="page"] { color: var(--zj-text); background: var(--zj-akzent-weich); }
+
+.zj .zj-inhalt { min-width: 0; overflow-y: auto; padding: 22px 26px 30px; }
+.zj .zj-inhaltstitel { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; font-size: 1.35rem; font-weight: 600; }
+.zj .zj-inhaltstitel .zj-ic { color: var(--zj-akzent-glanz); width: 24px; height: 24px; }
+
+/* Bestehende Solaris-Panels im Stil der Zentrale */
+.zj .zj-inhalt .module-right, .zj .zj-inhalt .module-right > div { display: block; min-width: 0; }
+.zj .zj-inhalt .module-right > [hidden] { display: none !important; }
+.zj .zj-inhalt .panel { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding: 0 !important; margin: 0 0 22px !important;
+  clip-path: none !important; border-radius: 0 !important; }
+.zj .zj-inhalt .panel::before, .zj .zj-inhalt .panel::after, .zj .zj-inhalt .panel-caption::before, .zj .zj-inhalt .panel-caption::after {
+  content: none !important; display: none !important; }
+.zj .zj-inhalt .panel-caption { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px !important; padding: 0 !important;
+  border: 0 !important; background: none !important; }
+.zj .zj-inhalt .panel-caption, .zj .zj-inhalt .panel-caption h2, .zj .zj-inhalt h2:not(.zj-inhaltstitel), .zj .zj-inhalt h3 {
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important; min-height: 0 !important; text-transform: none !important;
+  letter-spacing: .01em !important; color: var(--zj-text) !important; font-weight: 600 !important; }
+.zj .zj-inhalt .panel-caption h2 { font-size: 1.05rem !important; }
+.zj .zj-inhalt .bracket { padding: 1px 9px; border-radius: 999px; font-size: .7rem; letter-spacing: .06em; color: var(--zj-akzent-glanz) !important;
+  border: 1px solid var(--zj-akzent-mittel); background: var(--zj-akzent-weich); }
+.zj .zj-inhalt .bracket::before, .zj .zj-inhalt .bracket::after { content: none !important; }
+.zj .zj-inhalt p, .zj .zj-inhalt li, .zj .zj-inhalt label, .zj .zj-inhalt dd, .zj .zj-inhalt dt { color: var(--zj-text); font-family: inherit; }
+.zj .zj-inhalt .hint, .zj .zj-inhalt .hand-status, .zj .zj-inhalt .studio-empty, .zj .zj-inhalt small { color: var(--zj-leise) !important; }
+.zj .zj-inhalt button.secondary, .zj .zj-inhalt .studio-actions button, .zj .zj-inhalt button.voice-toggle {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px !important; border-radius: 999px !important; clip-path: none !important;
+  background: var(--zj-akzent-weich) !important; border: 1px solid var(--zj-akzent-mittel) !important; color: var(--zj-text) !important;
+  font: inherit !important; font-size: .92rem !important; text-transform: none !important; letter-spacing: 0 !important; box-shadow: none !important; }
+.zj .zj-inhalt button.secondary:hover:not(:disabled) { background: var(--zj-akzent-mittel) !important; }
+.zj .zj-inhalt button.secondary[aria-pressed="true"], .zj .zj-inhalt button[aria-checked="true"] { background: var(--zj-akzent-mittel) !important;
+  box-shadow: 0 0 14px var(--zj-akzent-mittel) !important; }
+.zj .zj-inhalt button.text-button { color: var(--zj-akzent-glanz) !important; background: none !important; border: 0 !important; text-decoration: underline; }
+.zj .zj-inhalt button:disabled { opacity: .5; }
+.zj .zj-inhalt .led { width: 8px; height: 8px; border-radius: 50%; background: var(--zj-rand-stark); }
+.zj .zj-inhalt .led.online { background: var(--zj-gut); box-shadow: 0 0 8px var(--zj-gut); }
+.zj .zj-inhalt input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .zj .zj-inhalt select, .zj .zj-inhalt textarea {
+  background: color-mix(in srgb, var(--zj-grund) 70%, transparent) !important; color: var(--zj-text) !important;
+  border: 1px solid var(--zj-rand-stark) !important; border-radius: var(--zj-radius-klein) !important; padding: 8px 12px; font: inherit !important;
+  clip-path: none !important; box-shadow: none !important; }
+.zj .zj-inhalt input:focus, .zj .zj-inhalt select:focus, .zj .zj-inhalt textarea:focus { outline: none; border-color: var(--zj-akzent) !important;
+  box-shadow: 0 0 0 3px var(--zj-akzent-weich) !important; }
+.zj .zj-inhalt input[type=checkbox], .zj .zj-inhalt input[type=radio], .zj .zj-inhalt input[type=range] { accent-color: var(--zj-akzent); }
+.zj .zj-inhalt .hud-switches, .zj .zj-inhalt .voice-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.zj .zj-inhalt section section, .zj .zj-inhalt .studio-card, .zj .zj-inhalt .wz-karte, .zj .zj-inhalt article:not(.zj-nachricht) {
+  border-radius: 12px; }
+.zj .zj-inhalt .voice-settings-grid, .zj .zj-inhalt .settings-group { display: grid; gap: 16px; }
+.zj .zj-inhalt .voice-settings-grid > .panel { padding: 16px 18px !important; border: 1px solid var(--zj-rand) !important;
+  background: var(--zj-flaeche) !important; border-radius: 14px !important; }
+
+@media (max-width: 860px) {
+  .zj .zj-seitenraster { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .zj .zj-bereiche { max-height: 34vh; }
+  .zj .zj-seitenring { width: 46px; height: 46px; }
+  .zj .zj-seitentitel h1 { font-size: 1.3rem; }
+}
+.zj .zj-inhalt :where(*:not(code):not(pre):not(kbd):not(samp)) { font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important; letter-spacing: normal; }
+
+/* Dialoge (Freigabe, Suche, Einrichtung …) liegen über allem und nehmen keinen Platz im Raster weg */
+.zj > .zj-dialoge { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.zj > .zj-dialoge > * { pointer-events: auto; }
+
+/* Schlanke Scrollbalken statt der alten mit Pfeilen */
+.zj, .zj * { scrollbar-width: thin; scrollbar-color: var(--zj-rand-stark) transparent; }
+.zj ::-webkit-scrollbar { width: 6px; height: 6px; }
+.zj ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.zj ::-webkit-scrollbar-track { background: transparent; }
+.zj ::-webkit-scrollbar-thumb { background: var(--zj-rand-stark); border-radius: 6px; }
+.zj ::-webkit-scrollbar-thumb:hover { background: var(--zj-akzent-mittel); }
+.zj .zj-schiene { overflow-x: hidden; scrollbar-width: none; }
+.zj .zj-schiene::-webkit-scrollbar { display: none; }
+.zj .zj-eingabe textarea { overflow-y: hidden; line-height: 1.4; }
+.zj .zj-eingabe textarea[data-voll] { overflow-y: auto; }
+/* niedrige Fenster: Schiene kompakter, damit alles ohne Scrollen passt */
+@media (max-height: 760px) {
+  .zj .zj-schiene { gap: 2px; padding: 6px 4px; }
+  .zj .zj-schiene button { padding: 5px 2px; font-size: .62rem; }
+  .zj .zj-schiene .zj-ic { width: 18px; height: 18px; }
+}
+.zj .zj-eingabe textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Farbpunkt in der Kopfleiste (öffnet Aussehen) */
+.zj .zj-farbpunkt { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--zj-rand-stark); cursor: pointer; padding: 0;
+  background: radial-gradient(circle at 35% 35%, var(--zj-akzent-glanz), var(--zj-akzent)); box-shadow: 0 0 12px var(--zj-akzent-mittel); }
+.zj .zj-farbpunkt:hover { border-color: var(--zj-akzent); }
+/* Farbfelder der Designfarbe behalten ihre eigene Farbe */
+.zj .zj-inhalt button.appearance-color-swatch { width: 34px; height: 34px; padding: 0 !important; justify-content: center;
+  background: var(--swatch) !important; border: 2px solid var(--zj-rand-stark) !important; }
+.zj .zj-inhalt button.appearance-color-swatch[aria-pressed="true"] { border-color: #fff !important; box-shadow: 0 0 14px var(--swatch) !important; }
+.zj .zj-inhalt .appearance-colors { border: 0; padding: 0; margin: 0 0 16px; }
+.zj .zj-inhalt .appearance-colors legend { font-weight: 600; margin-bottom: 8px; }
+.zj .zj-inhalt .appearance-color-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Alte Solaris-Farben im Inhalt an die Grundfarbe koppeln */
+.zj .zj-inhalt { --cyan: var(--zj-akzent); --theme-accent: var(--zj-akzent); --voice-accent: var(--zj-akzent); --line: var(--zj-rand-stark);
+  --muted: var(--zj-leise); --mono: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+
+/* Solaris-Auge (Hologramm) in der Mitte der Zentrale */
+.zj .zj-buehne[data-auge] { pointer-events: auto; align-items: stretch; }
+.zj .zj-auge { position: absolute; inset: 0; display: flex; background: none !important; min-width: 0; }
+.zj .zj-auge > .workspace-main.v1-grid { display: flex !important; flex: 1; min-width: 0; min-height: 0; margin: 0 !important; padding: 0 !important;
+  background: none !important; grid-template-columns: none !important; }
+.zj .zj-auge .v1-center { display: flex !important; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0 !important; padding: 0 !important;
+  background: none !important; border: 0 !important; }
+.zj .zj-auge .v1-stage.dashboard { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0 !important; padding: 0 !important; }
+.zj .zj-auge .hologram-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: none !important; border: 0 !important;
+  box-shadow: none !important; }
+.zj .zj-auge .hologram-stage { flex: 1 1 auto; height: auto !important; min-height: 160px; background: none !important; border-radius: 0 !important; }
+.zj .zj-auge .hologram-stage::before, .zj .zj-auge .hologram-stage::after { display: none !important; }
+.zj .zj-untertitel { position: relative; z-index: 2; }
+.zj .zj-auge, .zj .zj-auge.flight-deck { background-image: none !important; }
+.zj .zj-auge::before, .zj .zj-auge::after, .zj .zj-auge .workspace-main::before, .zj .zj-auge .workspace-main::after { content: none !important; display: none !important; }
+.zj .zj-auge .hologram-panel { overflow: hidden; }
+.zj .zj-auge .hologram-stage { flex: 1 1 0; }
+.zj .zj-auge .module-dock { flex: 0 0 auto; margin: 6px 0 4px !important; }
+.zj .zj-auge .hologram-controls { bottom: 10px !important; }
+/* Umschalter Auge / Kern unten links in der Mitte */
+.zj .zj-ansicht { position: absolute; left: 8px; bottom: 8px; z-index: 3; display: flex; gap: 2px; padding: 3px; border-radius: 999px;
+  background: color-mix(in srgb, var(--zj-grund) 70%, transparent); border: 1px solid var(--zj-rand); pointer-events: auto; }
+.zj .zj-ansicht button { border: 0; border-radius: 999px; padding: 4px 12px; background: none; color: var(--zj-leise); font-size: .78rem; cursor: pointer; }
+.zj .zj-ansicht button[aria-pressed="true"] { background: var(--zj-akzent-weich); color: var(--zj-text); box-shadow: inset 0 0 0 1px var(--zj-akzent-mittel); }
+
+/* Kleines Auge mittig in der Kopfleiste */
+.zj .zj-kopf-avatar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 52px; height: 52px; pointer-events: none; z-index: 2; }
+.zj .zj-kopf-avatar .assistant-avatar { --avatar-size: 44px; position: relative; display: block; width: 52px; height: 52px; flex: none; margin: 0; padding: 0; }
+.zj .zj-kopf-avatar .avatar-figure { position: absolute !important; left: 50%; top: 50%; transform: translate(-50%, -50%) !important; margin: 0 !important; display: grid; place-items: center; }
+.zj .zj-kopf-avatar .eye-field { width: 110px; height: 74px; transform: scale(.5) !important; margin: -18px -27px; }
+.zj .zj-kopf-avatar :is(.eye-phase, .avatar-phase) { display: none !important; }
+@media (max-width: 1150px) { .zj .zj-kopf-avatar { display: none; } }
+
+/* Knöpfe am Solaris-Auge im Zentrale-Stil (statt der alten eckigen Cockpit-Knöpfe) */
+.zj .zj-auge :is(.hologram-controls .secondary, .hologram-controls .text-button, .module-dock .module-node, .reactor-size-toggle) {
+  clip-path: none !important; border-radius: 999px !important; border: 1px solid var(--zj-rand-stark) !important;
+  background: color-mix(in srgb, var(--zj-grund) 72%, transparent) !important; color: var(--zj-text) !important;
+  font: 500 .82rem/1.2 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important; letter-spacing: normal !important;
+  text-transform: none !important; text-shadow: none !important; box-shadow: none !important;
+  padding: 6px 14px !important; min-height: 0 !important; height: auto !important; cursor: pointer;
+  backdrop-filter: blur(8px); transition: background .15s, border-color .15s, transform .1s; }
+.zj .zj-auge :is(.hologram-controls .secondary, .hologram-controls .text-button, .module-dock .module-node, .reactor-size-toggle)::before,
+.zj .zj-auge :is(.hologram-controls .secondary, .hologram-controls .text-button, .module-dock .module-node, .reactor-size-toggle)::after { content: none !important; display: none !important; }
+.zj .zj-auge :is(.hologram-controls .secondary, .hologram-controls .text-button, .module-dock .module-node):hover {
+  background: var(--zj-akzent-weich) !important; border-color: var(--zj-akzent-mittel) !important; }
+.zj .zj-auge :is(.hologram-controls .secondary, .hologram-controls .text-button, .module-dock .module-node):active { transform: scale(.97); }
+.zj .zj-auge .hologram-controls .secondary { background: var(--zj-akzent-weich) !important; border-color: var(--zj-akzent-mittel) !important; }
+.zj .zj-auge .hologram-controls .secondary span { color: var(--zj-akzent) !important; }
+.zj .zj-auge .hologram-controls .text-button { color: var(--zj-leise) !important; font-size: .78rem !important; padding: 5px 12px !important; }
+.zj .zj-auge .hologram-controls { display: flex !important; flex-direction: column; align-items: flex-end; gap: 6px !important; right: 12px !important; }
+.zj .zj-auge .module-dock { display: flex !important; justify-content: center; gap: 8px !important; background: none !important; border: 0 !important; }
+.zj .zj-auge .module-dock .module-node { flex: 0 0 auto; width: auto !important; gap: 7px !important; }
+.zj .zj-auge .module-dock .module-node i { width: 7px !important; height: 7px !important; border-radius: 50% !important; background: var(--zj-akzent) !important;
+  box-shadow: 0 0 8px var(--zj-akzent-mittel) !important; }
+.zj .zj-auge .module-dock .module-node[data-active="true"] { border-color: var(--zj-akzent) !important; background: var(--zj-akzent-mittel) !important; }
+.zj .zj-auge .module-dock .module-node.module-resume { border-color: color-mix(in srgb, #e0a640 70%, transparent) !important; color: #ffd38a !important; }
+.zj .zj-auge, .zj .zj-auge.flight-deck { height: auto !important; min-height: 0 !important; max-height: none !important; width: auto !important; overflow: hidden; }
+.zj .zj-auge :is(.workspace-main, .v1-center, #panel-hud, .hologram-panel) { height: auto !important; min-height: 0 !important; max-height: none !important; }
+.zj .zj-buehne[data-auge] .zj-ansicht { top: 8px; bottom: auto; }
+.zj .zj-auge .hologram-strip, .zj .zj-auge .hologram-strip * { font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif !important;
+  letter-spacing: normal !important; text-transform: none !important; font-size: .75rem !important; color: var(--zj-leise) !important; }
+.zj .zj-auge .hologram-strip strong { color: var(--zj-akzent) !important; }
+.zj .zj-auge .module-dock { width: 100% !important; max-width: none !important; margin-inline: 0 !important; grid-template-columns: none !important; }
+
+/* Hintergrundbild (Aussehen › Hintergrund): liegt unter allem, abgedunkelt, damit Text gut lesbar bleibt */
+html[data-hintergrund]:not([data-hintergrund="ohne"]) .zj { isolation: isolate; }
+html[data-hintergrund]:not([data-hintergrund="ohne"]) .zj::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(4, 7, 12, .30), rgba(4, 7, 12, .50)),
+    var(--zj-bild, none) center / cover no-repeat;
+}
+html[data-hintergrund]:not([data-hintergrund="ohne"]) .zj[data-schema="hell"]::before {
+  background: linear-gradient(180deg, rgba(238, 243, 248, .74), rgba(238, 243, 248, .84)), var(--zj-bild, none) center / cover no-repeat;
+}
+/* Auswahl der Hintergrundbilder in Aussehen */
+.appearance-backgrounds { margin: 0 0 16px; }
+.zj .zj-inhalt .appearance-background-list button, .appearance-background-list button {
+  background: var(--hg-bild, linear-gradient(135deg, #0a1622, #04070c)) center / cover no-repeat !important; }
+.appearance-backgrounds > span { display: block; font-weight: 600; margin-bottom: 8px; }
+.appearance-background-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.appearance-background-list button { position: relative; height: 72px; padding: 0 !important; border-radius: 10px; overflow: hidden; cursor: pointer;
+  background-size: cover !important; background-position: center !important; border: 2px solid rgba(255, 255, 255, .12) !important;
+  display: flex !important; align-items: flex-end !important; justify-content: flex-start !important; }
+.appearance-background-list button span { width: 100%; padding: 3px 7px; font-size: .72rem; text-align: left; color: #fff;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
+.zj .zj-inhalt .appearance-background-list button[aria-checked="true"], .appearance-background-list button[aria-checked="true"] { border-color: var(--zj-akzent, #36d6ff) !important; box-shadow: 0 0 12px color-mix(in srgb, var(--zj-akzent, #36d6ff) 50%, transparent) !important; }
+.appearance-background-list button:disabled { opacity: .5; cursor: default; }

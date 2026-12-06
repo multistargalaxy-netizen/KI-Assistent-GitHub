@@ -85,6 +85,7 @@ class VoiceService:
         self.always = False
         self.greeted = False
         self.ptt = False
+        self.diktat = False  # Diktieren per Taste läuft: Wake-Word nicht auswerten
         self.closing = False
         self.phase = "idle"
         self.stop_audio = Event()
@@ -851,8 +852,10 @@ class VoiceService:
                         while self.owner.chat_busy and self.always and not self.closing and not self.announcements:
                             await mic.frame()
                         continue
+                    if self.diktat:
+                        continue
                     if keyword := await asyncio.to_thread(self.models.detect, frame):
-                        if self.closing or not self.always or self.ptt or self.owner.chat_busy:
+                        if self.diktat or self.closing or not self.always or self.ptt or self.owner.chat_busy:
                             continue
                         await self.owner.send("wake_word_detected", keyword=keyword)
                         await self.set_phase("cue")

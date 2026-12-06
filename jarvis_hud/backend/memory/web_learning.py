@@ -40,7 +40,7 @@ async def learn(session, topic, model, language):
         return ("Sir, please give me a shorter public topic." if english
                 else "Sir, bitte geben Sie ein kürzeres öffentliches Thema an."), []
     approval_details = {"Suchthema": topic, "Empfänger": "Öffentliche Websuche"}
-    if not await session.approve(uuid4().hex, label, approval_details, mark_denied=False):
+    if not await session.freigeben("senden", uuid4().hex, label, approval_details, mark_denied=False):
         return ("Cancelled, Sir." if english else "Abgebrochen, Sir."), []
 
     note, cited = await find_note(session.client, topic, model, language)

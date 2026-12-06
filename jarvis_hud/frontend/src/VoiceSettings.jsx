@@ -38,7 +38,34 @@ export function VoiceProfile({ settings, send, label = 'Stimme' }) {
   </label>
 }
 
-export default function VoiceSettings({ settings, voice, send, sample = null, onboarding = false, identity = null }) {
+const DIKTAT_TASTEN = [
+  ['rstrg', 'Rechte Strg-Taste'], ['pause', 'Pause-Taste'], ['rollen', 'Rollen-Taste'],
+  ['f9', 'F9'], ['f10', 'F10'], ['strg_win', 'Strg + Windows-Taste'], ['aus', 'Aus'],
+]
+
+function DiktatSettings({ studio, send }) {
+  const taste = studio.settings?.diktat_taste ?? 'rstrg'
+  const name = DIKTAT_TASTEN.find(([key]) => key === taste)?.[1] ?? 'Rechte Strg-Taste'
+  return <section className="panel diktat-settings" aria-labelledby="diktat-title">
+    <div className="panel-caption"><h2 id="diktat-title">Diktieren per Taste</h2><span className="bracket">{taste === 'aus' ? 'AUS' : name.toUpperCase()}</span></div>
+    <div className="voice-settings-content">
+      <p>Taste gedrückt halten, sprechen, loslassen – der Text erscheint dort, wo gerade der Cursor steht: in Word, im Browser,
+        in E-Mails oder hier im Chat. Die Erkennung läuft komplett auf diesem PC.</p>
+      <label className="diktat-wahl"><span>Taste</span>
+        <select value={taste} onChange={event => send('studio_settings', { settings: { ...studio.settings, diktat_taste: event.target.value } })}>
+          {DIKTAT_TASTEN.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+      <ul className="diktat-tipps">
+        <li>„Neue Zeile“ und „Neuer Absatz“ werden umgesetzt, Satzzeichen setzt die Erkennung selbst.</li>
+        <li>Kurz antippen oder zusammen mit einer anderen Taste (z. B. Strg+C) startet kein Diktat.</li>
+        <li>Wechselst du beim Sprechen das Fenster, landet der Text in der Zwischenablage.</li>
+      </ul>
+    </div>
+  </section>
+}
+
+export default function VoiceSettings({ settings, voice, send, sample = null, onboarding = false, identity = null, studio = null }) {
   const [person, setPerson] = useState('owner')
   const profile = settings?.people?.find(item => item.id === person)
   const ready = Boolean(settings)
@@ -102,6 +129,7 @@ export default function VoiceSettings({ settings, voice, send, sample = null, on
         </dl>
       </div>
     </section>
+    {!onboarding && studio && <DiktatSettings studio={studio} send={send} />}
     {!onboarding && <section className="panel" aria-label="Sprachen">
       <div className="panel-caption"><h2>Sprachen</h2><span className="bracket">{(settings?.languages ?? ['de', 'en']).join(' · ').toUpperCase()}</span></div>
       <div className="voice-settings-content"><LanguagePicker settings={settings} send={send} /></div>

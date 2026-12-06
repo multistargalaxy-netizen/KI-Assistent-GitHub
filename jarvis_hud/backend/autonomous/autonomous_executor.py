@@ -223,13 +223,15 @@ class AutonomousExecutor:
         finally:
             self.inflight = None
 
-    async def gate(self, label, details, epoch, preview=None):
+    async def gate(self, label, details, epoch, preview=None, gruppe="maus_tastatur"):
         await self.checkpoint(epoch)
         await self.report("approval", label)
         await self.checkpoint(epoch)
-        self.gate_task = asyncio.create_task(
-            self.approve(uuid4().hex, "Autonomous Task · " + label, details, preview, mark_denied=False)
-        )
+        try:  # Risikostufe der passenden Gruppe (Solaris-Sitzung); ältere Rückruf-Funktionen kennen „gruppe“ nicht
+            freigabe = self.approve(uuid4().hex, "Autonomous Task · " + label, details, preview, mark_denied=False, gruppe=gruppe)
+        except TypeError:
+            freigabe = self.approve(uuid4().hex, "Autonomous Task · " + label, details, preview, mark_denied=False)
+        self.gate_task = asyncio.create_task(freigabe)
         try:
             accepted = await self.gate_task
         except asyncio.CancelledError:
@@ -266,7 +268,7 @@ class AutonomousExecutor:
                 if target is not None:
                     return target
                 self.step = 1
-                await self.gate("Programm starten", {"Programm": self.args.app, "Auftrag": self.args.goal}, epoch)
+                await self.gate("Programm starten", {"Programm": self.args.app, "Auftrag": self.args.goal}, epoch, gruppe="programme_oeffnen")
                 await self.report("acting", "Programmstart wird angefordert.")
                 await self.checkpoint(epoch)
                 argv = OpenApp(target=self.args.app)
@@ -390,7 +392,7 @@ class AutonomousExecutor:
                    "Python-Code": self.skills.encode(draft.skill).decode("utf-8"),
                    "Bestandene Tests": [test.model_dump() for test in draft.tests],
                    "Aufrufparameter": draft.arguments}
-        await self.gate("Geprüften Skill aktivieren", details, epoch)
+        await self.gate("Geprüften Skill aktivieren", details, epoch, gruppe="code")
         await self.report("acting", f"{skill.name} aktivieren und für diesen Auftrag verwenden.")
         await self.checkpoint(epoch)
         self.guard_halt()
@@ -466,7 +468,7 @@ class AutonomousExecutor:
                     if command.operation == "close":
                         raise Blocked("Ein Browser-Auftrag darf seine Prüfansicht erst nach Abschluss schließen.")
                     plan = await self.interruptible(self.browser.plan(command))
-                    await self.gate(str(plan.details["Aktion"]), plan.details, epoch)
+                    await self.gate(str(plan.details["Aktion"]), plan.details, epoch, gruppe="browser")
                     await self.report("acting", str(plan.details["Aktion"]))
                     point = await self.track_browser(plan.element, mark=plan.operation in {"activate", "submit", "download"})
                     await self.checkpoint(epoch)

@@ -1,6 +1,7 @@
 """Agenten-Baukasten: eigene Agenten mit Rolle, Ziel und festen Schritten – laufen wie Missionen in Solaris."""
 
 import asyncio
+from contextlib import suppress
 import logging
 import sys
 import uuid
@@ -109,6 +110,12 @@ class AgentMission(Mission):
                     f"Der Agent „{self.agent['name']}“ hat den Auftrag „{self.auftrag}“ erledigt. Ergebnisse:\n{liste}\n"
                     "Fasse das Gesamtergebnis kurz und klar zusammen. Nutze keine Werkzeuge.")
                 self.phase = "done"
+        except asyncio.CancelledError:
+            self.cancelled = True
+            self.phase, self.summary = "cancelled", "Agent abgebrochen."
+            with suppress(Exception):
+                await self.publish()
+            raise
         except Exception as fehler:
             LOGGER.exception("Agent fehlgeschlagen")
             self.phase, self.summary = "failed", f"Der Agent ist fehlgeschlagen: {fehler}"
@@ -117,6 +124,10 @@ class AgentMission(Mission):
 
 
 async def starten(session, agent, auftrag=""):
+    from jarvis.routinen import NOTHALT_HINWEIS, nothalt_aktiv
+
+    if nothalt_aktiv():
+        raise ValueError("Agent nicht gestartet. " + NOTHALT_HINWEIS)
     laufend = getattr(session, "mission", None)
     if laufend is not None and laufend.phase in {"planning", "running", "summarizing"}:
         raise ValueError("Es läuft schon eine Mission oder ein Agent. Bitte warten oder abbrechen.")
@@ -129,7 +140,14 @@ async def starten(session, agent, auftrag=""):
 
     async def ablauf():
         while session.chat_job is not None and not session.chat_job.done() and session.chat_job is not asyncio.current_task():
+            if mission.cancelled or nothalt_aktiv():
+                break
             await asyncio.sleep(0.3)
+        if mission.cancelled or nothalt_aktiv():  # Not-Halt kam während des Wartens: gar nicht erst anfangen
+            mission.cancelled = True
+            mission.phase, mission.summary = "cancelled", "Agent abgebrochen."
+            await mission.publish()
+            return
         session.chat_job = asyncio.current_task()
         zusammenfassung = await mission.run(modell)
         if zusammenfassung and getattr(session, "desktop", False) and session.voice.security.readout != "silent":

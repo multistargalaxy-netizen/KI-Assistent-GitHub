@@ -16,7 +16,7 @@ def start_original_hud():
         return
     for folder in ("tmp", "roaming", "local"):
         (ROOT / ".runtime" / folder).mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "JARVIS_EDITION_HUD_PORT": "8766",
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "JARVIS_EDITION_HUD_PORT": "8776",
            "TEMP": str(ROOT / ".runtime/tmp"), "TMP": str(ROOT / ".runtime/tmp"),
            "PYTHONNOUSERSITE": "1", "PYTHONPATH": str(hud / "backend"),
            "APPDATA": str(ROOT / ".runtime/roaming"), "LOCALAPPDATA": str(ROOT / ".runtime/local")}

@@ -792,3 +792,59 @@
 .startup-chip[data-phase=attention] { border-color: #c98a2b; color: #ffcf7a; }
 .start-diagnose .startup-report-body { position: static; width: auto; max-width: 44rem; box-shadow: none; border-radius: .5rem; font-size: .85rem; }
 .start-diagnose .startup-report-body li { margin: .2rem 0; }
+
+/* Not-Halt: Knopf oben und Hinweis, solange er aktiv ist */
+.flight-deck .header-controls .nothalt-button { color: #ffb4a8; border-color: #b8453a; }
+.flight-deck .header-controls .nothalt-button:hover { background: #4a1510; }
+.flight-deck .header-controls .nothalt-button[data-aktiv] { color: #c8ffd4; border-color: #3f9b5a; background: #10331c; }
+.nothalt-banner { padding: .3rem .7rem; border: 1px solid #d0473b; border-radius: .35rem; background: #3a0f0bcc; color: #ffd0c8;
+  font-size: .78rem; font-weight: 700; letter-spacing: .03em; white-space: nowrap; animation: nothalt-puls 1.6s ease-in-out infinite; }
+@keyframes nothalt-puls { 50% { border-color: #ff7a6b; box-shadow: 0 0 10px #ff4a3a66; } }
+@media (prefers-reduced-motion: reduce) { .nothalt-banner { animation: none; } }
+
+/* Routinen: Vorlagen-Knöpfe */
+.routine-vorlagen { display: flex; flex-wrap: wrap; gap: .4rem; margin: .2rem 0 .5rem; }
+
+/* Sicherheit: Risikostufen und Protokoll */
+.sicherheit .sicherheit-gruppen { display: grid; gap: .5rem; margin: .5rem 0; }
+.sicherheit .sicherheit-gruppe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .55rem .75rem; border: 1px solid #2b84b38c; background: #05182acc; }
+.sicherheit .sicherheit-text { display: grid; gap: .1rem; min-width: 14rem; flex: 1; }
+.sicherheit .sicherheit-text span { color: #8fc3dd; font-size: .74rem; }
+.sicherheit .sicherheit-text small { color: #f3c467; font-size: .7rem; }
+.sicherheit .sicherheit-text .sicherheit-warnung { color: #ff9b8c; }
+.sicherheit .sicherheit-stufen { display: flex; gap: .25rem; flex-wrap: wrap; }
+.sicherheit .sicherheit-stufen button { min-width: 5.2rem; font-size: .74rem; }
+.sicherheit .sicherheit-stufen button[aria-pressed=true][data-stufe=sicher] { background: #12402a; border-color: #3f9b5a; color: #c8ffd4; }
+.sicherheit .sicherheit-stufen button[aria-pressed=true][data-stufe=hinweis] { background: #3a3410; border-color: #c9a83b; color: #ffeaa8; }
+.sicherheit .sicherheit-stufen button[aria-pressed=true][data-stufe=fragen] { background: #10304a; border-color: #4aa3d8; color: #d4efff; }
+.sicherheit .sicherheit-stufen button[aria-pressed=true][data-stufe=verboten] { background: #4a1510; border-color: #d0473b; color: #ffd0c8; }
+.sicherheit .sicherheit-titel { margin: 1rem 0 .3rem; color: #f3c467; font-size: .9rem; letter-spacing: .05em; }
+.sicherheit .sicherheit-protokoll { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .2rem; max-height: 22rem; overflow: auto; }
+.sicherheit .sicherheit-protokoll li { display: grid; grid-template-columns: 6.5rem 1fr auto auto; gap: .6rem; align-items: baseline;
+  padding: .25rem .5rem; border-bottom: 1px solid #ffffff12; font-size: .76rem; }
+.sicherheit .sicherheit-protokoll time { color: #8fc3dd; font-variant-numeric: tabular-nums; }
+.sicherheit .sicherheit-protokoll b { font-weight: 600; }
+.sicherheit .sicherheit-protokoll li[data-ergebnis=blockiert] b, .sicherheit .sicherheit-protokoll li[data-ergebnis=abgelehnt] b { color: #ff9b8c; }
+.sicherheit .sicherheit-protokoll li[data-ergebnis=erteilt] b { color: #9fe0b0; }
+.sicherheit .sicherheit-protokoll li[data-ergebnis=hinweis] b { color: #ffe08a; }
+
+/* Nachbesserungen nach Codex-Test: schmale Fenster */
+.nothalt-banner { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
+.flight-deck .header-controls .nothalt-button:disabled { opacity: .5; cursor: not-allowed; }
+.sicherheit .sicherheit-stufen button:disabled { opacity: .35; cursor: not-allowed; }
+@media (max-width: 900px) {
+  .sicherheit .sicherheit-protokoll li { grid-template-columns: 5.5rem 1fr; }
+  .sicherheit .sicherheit-protokoll li .wz-meta, .sicherheit .sicherheit-protokoll li b { grid-column: 2; }
+}
+
+/* Diktieren per Taste */
+.diktat-anzeige { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .3rem .7rem;
+  border: 1px solid #2b84b3; border-radius: .35rem; background: #05182ae6; color: #cfeeff; font-size: .78rem; font-weight: 600; }
+.diktat-anzeige[data-phase="aufnahme"] { border-color: #3bd08a; color: #c9ffe4; animation: diktat-puls 1.2s ease-in-out infinite; }
+.diktat-anzeige[data-error] { border-color: #d0473b; color: #ffd0c8; }
+@keyframes diktat-puls { 50% { box-shadow: 0 0 10px #3bd08a66; } }
+@media (prefers-reduced-motion: reduce) { .diktat-anzeige { animation: none; } }
+.diktat-settings .diktat-wahl { display: flex; align-items: center; gap: .6rem; margin: .4rem 0; }
+.diktat-settings .diktat-tipps { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .85rem; opacity: .85; }
+@media (max-width: 900px) { .diktat-anzeige { max-width: 60vw; } }

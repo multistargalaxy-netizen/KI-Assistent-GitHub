@@ -1,6 +1,8 @@
 """Missionsplaner: zerlegt einen Auftrag in Schritte und arbeitet sie nacheinander mit allen Werkzeugen ab."""
 
+import asyncio
 import json
+from contextlib import suppress
 import logging
 import re
 
@@ -84,6 +86,14 @@ class Mission:
                     f"Die Mission „{self.goal}“ ist abgeschlossen. Hier sind die Ergebnisse der Schritte:\n{summary}\n"
                     "Fasse das Gesamtergebnis für den Nutzer kurz und klar zusammen. Nutze keine Werkzeuge.")
                 self.phase = "done"
+        except asyncio.CancelledError:
+            # Hart abgebrochen (z. B. Not-Halt): Status trotzdem auf „abgebrochen“ setzen, sonst blockiert er den nächsten Start.
+            self.cancelled = True
+            self.phase = "cancelled"
+            self.summary = "Mission abgebrochen."
+            with suppress(Exception):
+                await asyncio.shield(self.publish())
+            raise
         except Exception as error:
             LOGGER.exception("Mission fehlgeschlagen")
             self.phase = "failed"

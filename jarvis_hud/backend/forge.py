@@ -171,7 +171,7 @@ async def build_custom_project(session, args):
                 for path, content in files.items():
                     if path.suffix == ".py":
                         compile(content, str(path), "exec")
-                if not await session.approve(uuid4().hex, "Forge · Programmcodetests ausführen", {"Projekt": args.description, "Ordner": str(trial), "Dateien": ", ".join(path.as_posix() for path in files), "Ausführung": "Lokaler Python-Prozess"}):
+                if not await session.freigeben("code", uuid4().hex, "Forge · Programmcodetests ausführen", {"Projekt": args.description, "Ordner": str(trial), "Dateien": ", ".join(path.as_posix() for path in files), "Ausführung": "Lokaler Python-Prozess"}):
                     await report("cancelled", steps=steps)
                     return "Python-Testfreigabe abgelehnt. Die Entwürfe bleiben im Forge-Ordner."
                 await asyncio.to_thread(test_python, trial)
@@ -194,11 +194,11 @@ async def project_action(session, identifier, action):
         from win32com.shell import shell, shellcon
         desktop = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_DESKTOPDIRECTORY, None, 0))
         target = desktop / f"JARVIS-Projekt-{identifier[:8]}"
-        if await session.approve(uuid4().hex, "Forge · Auf Desktop speichern", {"Ziel": str(target)}):
+        if await session.freigeben("dateien", uuid4().hex, "Forge · Auf Desktop speichern", {"Ziel": str(target)}):
             await asyncio.to_thread(shutil.copytree, source, target)
             await session.send("forge_notice", text=f"Projekt gespeichert unter {target}.")
     elif action == "start" and metadata["kind"] == "python":
-        if await session.approve(uuid4().hex, "Forge · Lokales Programm starten", {"Programm": str(source / "main.py")}):
+        if await session.freigeben("code", uuid4().hex, "Forge · Lokales Programm starten", {"Programm": str(source / "main.py")}):
             child = subprocess.Popen([sys.executable, "-B", "-E", "-s", "main.py"], stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL, **process_options(source))
             await session.send("forge_notice", text=f"Programm gestartet, PID {child.pid}.")

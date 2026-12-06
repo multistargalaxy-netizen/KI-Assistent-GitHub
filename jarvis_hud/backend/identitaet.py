@@ -133,6 +133,16 @@ def set_avatar(updates):
         _write({"name": name(), "logo": logo(), "farbe": farbe(), "hintergrund": hintergrund(), **_avatar_values(updates)})
 
 
+def set_hintergrund(background):
+    """Nur den Hintergrund wechseln – Name, Logo, Farbe und Gesicht bleiben."""
+    with _LOCK:
+        if not chosen_name():
+            raise ValueError("Bitte zuerst einen Namen wählen.")
+        if background not in BACKGROUNDS:
+            raise ValueError("Unbekannter Hintergrund.")
+        _write({"name": name(), "logo": logo(), "farbe": farbe(), "hintergrund": background, **_avatar_values({})})
+
+
 def set_name(value, logo_id=None, color=None, background=None, avatar_updates=None):
     value = " ".join(str(value or "").split()).strip(" .-")
     if not value or _is_jarvis(value):

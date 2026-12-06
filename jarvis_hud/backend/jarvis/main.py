@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 from contextlib import asynccontextmanager, suppress
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
 from threading import Event
@@ -49,6 +49,8 @@ from studio import befehle as BEFEHLE
 from studio import lernen as LERNEN
 from studio import fehler as FEHLER
 from . import pc_befehle as PC
+from . import routinen as ROUTINEN
+from . import risiko as RISIKO
 from studio.commands import AppControl, find_menu, find_mode, find_preset, menu_names, mode_names, route as route_command
 from self_upgrade.evolution import EVOLVE_PHRASE, LAST as LAST_UPGRADE, EvolveSystem, self_evolve_system, undo_upgrade
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -97,23 +99,41 @@ async def scheduler_loop(app):
     """Geplante Aufgaben ausführen (Zeitplaner der Kommandozentrale)."""
     while True:
         await asyncio.sleep(20)
+        if ROUTINEN.nothalt_aktiv():
+            continue  # Not-Halt: nichts Geplantes starten (überfällige Aufgaben gelten danach als verpasst)
+        sessions = [session for session in tuple(app.state.everyday.sessions) if getattr(session, "desktop", False)]
+        if not sessions:
+            continue  # keine Oberfläche offen: Aufgaben nicht verbrauchen
         try:
             due = await asyncio.to_thread(SCHEDULER.due)
         except Exception:
             LOGGER.exception("Zeitplaner fehlgeschlagen")
             continue
         for item in due:
-            sessions = [session for session in tuple(app.state.everyday.sessions) if getattr(session, "desktop", False)]
-            if not sessions:
-                continue
             session = sessions[-1]
             for _ in range(30):
                 if not session.chat_busy:
                     break
                 await asyncio.sleep(2)
+            # Erst unmittelbar vor dem Start prüfen: Not-Halt und Verspätung können sich beim Warten geändert haben.
+            if ROUTINEN.nothalt_aktiv():
+                await session.send("studio_notice", text=f"Geplante Aufgabe „{item['title']}“ wegen Not-Halt nicht ausgeführt.")
+                continue
+            with suppress(KeyError, ValueError, TypeError):
+                faellig = datetime.fromisoformat(item["due"])
+                if faellig < datetime.now().astimezone() - timedelta(minutes=ROUTINEN.VERPASST_MINUTEN):
+                    # Solaris war aus oder der Not-Halt war aktiv: nicht automatisch nachholen, nur melden.
+                    await session.send("studio_notice", text=f"Geplante Aufgabe „{item['title']}“ wurde verpasst und nicht nachgeholt.")
+                    continue
             await session.send("studio_notice", text=f"Geplante Aufgabe: {item['title']}")
+            if ROUTINEN.nothalt_aktiv():  # kann genau während der Meldung ausgelöst worden sein
+                await session.send("studio_notice", text=f"Geplante Aufgabe „{item['title']}“ wegen Not-Halt nicht ausgeführt.")
+                continue
             job = session.begin_chat(item["prompt"])
-            if job is not None and session.voice.security.readout != "silent":
+            if job is None:
+                await session.send("studio_notice", text=f"Geplante Aufgabe „{item['title']}“ nicht gestartet – es lief noch ein anderer Auftrag.", error=True)
+                continue
+            if session.voice.security.readout != "silent":
                 answer = await asyncio.gather(job, return_exceptions=True)
                 if answer and isinstance(answer[0], str):
                     session.voice.announce(session, answer[0], "de")
@@ -127,6 +147,10 @@ async def prepare_wish(session, ident=None, manual=False):
     import baumeister as BAUMEISTER
     from self_upgrade.evolution import prepare
 
+    if ROUTINEN.nothalt_aktiv():
+        if manual:
+            raise ValueError(ROUTINEN.NOTHALT_HINWEIS)
+        return None
     settings = STUDIO.settings or {}
     builder = settings.get("baumeister", "lokal")
     if builder not in ("claude", "codex") or not await asyncio.to_thread(BAUMEISTER.ready, builder):
@@ -164,6 +188,8 @@ async def lernen_loop(app):
     while True:
         await asyncio.sleep(300)
         try:
+            if ROUTINEN.nothalt_aktiv():
+                continue
             settings = STUDIO.settings or {}
             if not settings.get("vorbauen") or time.monotonic() - LAST_ACTIVITY < 600:
                 continue
@@ -189,6 +215,8 @@ async def lernen_loop(app):
 # ---------------------------------------------------------------- Selbstheilung
 REPAIRING = False
 REPAIR_TASK = None
+import weakref
+SESSIONS = weakref.WeakSet()  # alle offenen Sitzungen (HUD, Telegram) – für den Not-Halt
 REPAIR_NOW = re.compile(r"^\s*(?:jarvis[,!.]?\s*)?(?:(?:repariere|korrigiere|heile)\s+dich(?:\s+selbst)?|"
                         r"(?:behebe|korrigiere|repariere)\s+(?:jetzt\s+)?(?:deine\s+|alle\s+|die\s+)?fehler|"
                         r"fehler\s+(?:jetzt\s+)?(?:beheben|korrigieren|reparieren))\b", re.I)
@@ -525,6 +553,7 @@ def build_telegram(app, env):
 
     async def chat(prompt, language):
         socket.error = None
+        session.chat_job = asyncio.current_task()  # damit der Not-Halt auch Telegram-Aufträge abbricht
         return await session.chat(prompt, language) or socket.error or "Sir, ich habe keine Antwort erhalten."
 
     return TelegramBridge.from_env(
@@ -610,7 +639,21 @@ async def lifespan(app: FastAPI):
         )
         curiosity_task = asyncio.create_task(app.state.curiosity.run())
         telegram = build_telegram(app, env)
+        app.state.telegram = telegram  # das Studio kann damit Nachrichten an dich senden
         gpu_task = asyncio.create_task(gpu_loop())
+        from voice.diktat import Diktat
+
+        app.state.diktat = Diktat(
+            voice, lambda: (STUDIO.settings or {}).get("diktat_taste", "rstrg"),
+            lambda: [item for item in tuple(everyday.sessions) if getattr(item, "desktop", False)])
+        diktat_task = asyncio.create_task(app.state.diktat.run())
+        ablauf_task = None
+        try:
+            from werkzeuge import ablaeufe as _ablaeufe
+
+            ablauf_task = asyncio.create_task(_ablaeufe.zeitplan_schleife(app))
+        except Exception:  # das Studio darf den Start nie verhindern
+            LOGGER.exception("Zeitplan der Abläufe konnte nicht starten")
         try:
             if telegram:
                 telegram.start()
@@ -620,7 +663,7 @@ async def lifespan(app: FastAPI):
             if app.state.diagnostics_task is not None:
                 app.state.diagnostics_task.cancel()
                 await asyncio.gather(app.state.diagnostics_task, return_exceptions=True)
-            optional_tasks = [task for task in (room_task, learning_task, curiosity_task) if task is not None]
+            optional_tasks = [task for task in (room_task, learning_task, curiosity_task, diktat_task, ablauf_task) if task is not None]
             for task in optional_tasks:
                 task.cancel()
             await asyncio.gather(*optional_tasks, return_exceptions=True)
@@ -657,12 +700,43 @@ async def local_headers(request, call_next):
     response = await call_next(request)
     response.headers.setdefault("Content-Security-Policy", (
         f"default-src 'self'; connect-src 'self' ws://localhost:{HUD_PORT} ws://127.0.0.1:{HUD_PORT}; "
-        "script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' https://www.google.com; style-src 'self' 'unsafe-inline'; "
         "frame-ancestors 'none'; base-uri 'none'"
     ))
     response.headers["Permissions-Policy"] = "camera=(self), microphone=()"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@app.get("/welt/karte/{art}/{z}/{x}/{y}")
+async def welt_kachel(art: str, z: int, x: int, y: int):
+    """Kartenkacheln für die Welt-Seite (Karte, Satellit, Beschriftung) – über Solaris geladen und zwischengespeichert."""
+    from werkzeuge import speicher as _speicher, welt as _welt
+
+    try:
+        daten, typ = await _welt.kachel(_speicher.DATA / "welt_kacheln_osm", z, x, y, art)
+    except ValueError:
+        return Response(status_code=404)
+    return Response(daten, media_type=typ, headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/welt/strassenansicht")
+async def welt_strassenansicht(lat: float, lon: float, richtung: float = 0):
+    """Street View in der Welt-Karte. Nur mit eigenem Google-Schlüssel (Maps Embed API) des Windows-Benutzers.
+    Der Schlüssel bleibt im Backend und steckt nur in der Weiterleitung an Google – nicht im Frontend-Code."""
+    from urllib.parse import urlencode as _urlencode
+
+    from fastapi.responses import RedirectResponse
+
+    schluessel = SECRETS_STORE.load().get("GOOGLE_MAPS_EMBED_KEY", "")
+    if not schluessel or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return HTMLResponse("<!doctype html><meta charset=utf-8><body style='background:#0b1220;color:#9fb3c8;font:14px sans-serif;"
+                            "display:grid;place-items:center;height:100vh;margin:0'>Street View braucht einen eigenen Google-Schlüssel.</body>",
+                            status_code=404, headers={"Cache-Control": "no-store"})
+    ziel = "https://www.google.com/maps/embed/v1/streetview?" + _urlencode({
+        "key": schluessel, "location": f"{lat:.6f},{lon:.6f}", "heading": int(richtung) % 360,
+        "pitch": 0, "fov": 90, "language": "de", "region": "DE"})
+    return RedirectResponse(ziel, status_code=302, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")
@@ -862,6 +936,15 @@ if (DIST / "assets").is_dir():
     app.mount("/assets", HudAssets(directory=DIST / "assets"), name="assets")
 
 
+
+async def windows_abbrechen():
+    """Geplantes Herunterfahren/Neustarten abbrechen – Fehler nur protokollieren (auch beim zweiten, verzögerten Lauf)."""
+    try:
+        return bool(await asyncio.to_thread(PC.abbrechen))
+    except Exception:
+        LOGGER.warning("Not-Halt: Windows-Abbruch fehlgeschlagen", exc_info=True)
+        return False
+
 class Session:
     def __init__(self, socket: WebSocket | TelegramChat, *, remote=False):
         self.socket = socket
@@ -871,6 +954,8 @@ class Session:
         self.shutdown_decision = None
         self.forge_job = None
         self.repair_job = None
+        self.geplant = []  # verzögerte PC-Aktionen (Abmelden, Energiesparen …), die der Not-Halt annullieren kann
+        SESSIONS.add(self)
         self.connected = True
         self.client = socket.app.state.ollama
         self.brain = socket.app.state.brain
@@ -991,6 +1076,43 @@ class Session:
     async def external_approval(self, label, details):
         return await approve_telegram(self.socket.app, label, details)
 
+    def freigabe_modus(self):
+        return (STUDIO.settings or {}).get("freigabe", "faehigkeiten")
+
+    async def freigeben(self, gruppe, item, label, arguments, preview=None, *, mark_denied=True, still=False):
+        """Risikostufe der Gruppe anwenden (sicher / hinweis / fragen / verboten) und ins Sicherheitsprotokoll schreiben."""
+        stufe = RISIKO.wirksam(gruppe, self.freigabe_modus(), fern=self.remote)
+        quelle = "Telegram" if self.remote else "Solaris"
+        if stufe == "verboten":
+            await asyncio.to_thread(RISIKO.protokollieren, gruppe, label, "blockiert", quelle)
+            if mark_denied:
+                self.denied = True
+            await self.send("tool", id=item, label=label, status="denied")
+            await self.send("studio_notice", text=f"Blockiert: „{label}“ ist unter System › Sicherheit verboten.", error=True)
+            self.verweigert = getattr(self, "verweigert", 0) + 1  # zählt für Routinen als fehlgeschlagener Schritt
+            return False
+        if stufe == "sicher":
+            return True
+        if stufe == "hinweis":
+            await asyncio.to_thread(RISIKO.protokollieren, gruppe, label, "hinweis", quelle)
+            if not still:  # bei direkten Befehlen des Nutzers reicht die Antwort selbst
+                await self.send("studio_notice", text=f"Erlaubt ohne Nachfrage: {label}")
+            return True
+        approved = await self.approve(item, label, arguments, preview, mark_denied=mark_denied)
+        await asyncio.to_thread(RISIKO.protokollieren, gruppe, label, "erteilt" if approved else "abgelehnt", quelle)
+        if not approved:
+            self.verweigert = getattr(self, "verweigert", 0) + 1
+        return approved
+
+    async def freigeben_maus(self, item, label, arguments, preview=None, *, mark_denied=True, gruppe="maus_tastatur"):
+        return await self.freigeben(gruppe, item, label, arguments, preview, mark_denied=mark_denied)
+
+    async def gesperrt(self, gruppe, item, label):
+        """True, wenn die Gruppe verboten ist (dann gemeldet und protokolliert) – für Wege ohne eigene Rückfrage."""
+        if RISIKO.wirksam(gruppe, self.freigabe_modus(), fern=self.remote) != "verboten":
+            return False
+        return not await self.freigeben(gruppe, item, label, {})
+
     async def approve(self, item, label, arguments, preview=None, *, mark_denied=True):
         if self.remote:
             approved = await self.external_approval("Telegram · " + label, arguments)
@@ -1031,8 +1153,10 @@ class Session:
         return result
 
     async def autonomous_task(self, args):
+        if ROUTINEN.nothalt_aktiv():
+            return {"status": "blocked", "ergebnis": ROUTINEN.NOTHALT_HINWEIS, "summary": ROUTINEN.NOTHALT_HINWEIS}
         self.web_mode = "autonomous"
-        executor = AutonomousExecutor(self.client, MODEL, self.vision, self.skills, self.approve, self.send, args, browser=self.browser)
+        executor = AutonomousExecutor(self.client, MODEL, self.vision, self.skills, self.freigeben_maus, self.send, args, browser=self.browser)
         if self.desktop and os.name == "nt":
             from autonomous.control_overlay import ControlOverlay
 
@@ -1063,7 +1187,10 @@ class Session:
             item = uuid4().hex
             label = f"{name} · {getattr(plugin_args, 'operation', name)}"
             await self.send("tool", id=item, label=label, status="running")
-            if plugin_needs_approval(name, plugin_args) and not await self.approve(item, label, plugin_args.model_dump(exclude_none=True)):
+            braucht = plugin_needs_approval(name, plugin_args)
+            gruppe = RISIKO.gruppe_plugin(name, braucht)
+            if gruppe is not None and (braucht or RISIKO.wirksam(gruppe, self.freigabe_modus(), fern=self.remote) != "sicher") \
+                    and not await self.freigeben(gruppe, item, label, plugin_args.model_dump(exclude_none=True)):
                 await self.send("tool", id=item, label=label, status="denied")
                 return "Aktion abgelehnt oder Freigabe abgelaufen. Nicht wiederholen."
             result = await run_plugin(self, name, plugin_args)
@@ -1086,7 +1213,14 @@ class Session:
         label = f"{name} · {getattr(args, 'operation', name)}" if name != "open_windows_app" else name
         await self.send("tool", id=item, label=label, status="running")
         denial = "Aktion abgelehnt oder Freigabe abgelaufen. Nicht wiederholen."
-        if needs_approval(args) and not await self.approve(item, label, args.model_dump(exclude_none=True)):
+        gruppe = RISIKO.gruppe_werkzeug(args) if args is not None else None
+        if gruppe is not None:
+            if (needs_approval(args) or RISIKO.wirksam(gruppe, self.freigabe_modus(), fern=self.remote) != "sicher") \
+                    and not await self.freigeben(gruppe, item, label, args.model_dump(exclude_none=True)):
+                return denial
+        elif args is not None and needs_approval(args) and not await self.approve(item, label, args.model_dump(exclude_none=True)):
+            return denial
+        if (custom is not None or remote is not None) and await self.gesperrt("code", item, label):
             return denial
         screenshot = None
         try:
@@ -1094,7 +1228,7 @@ class Session:
                 parameters = await asyncio.to_thread(remote.arguments, arguments)
                 if remote.approval or (self.web_mode == "mcp" and self.mcp.config.approvalEnabled):
                     details = {"Server": remote.server.alias, "Werkzeug": remote.tool.name, "Parameter": parameters}
-                    if not await self.approve(item, label, details):
+                    if not await self.freigeben("code", item, label, details):
                         return denial
                 self.web_mode = "mcp"
                 self.mcp_server = remote.server
@@ -1125,7 +1259,7 @@ class Session:
             elif isinstance(args, HomeAssistantArgs):
                 if not self.home.enabled:
                     raise ValueError("Home Assistant ist nicht eingerichtet.")
-                if args.changes_state and not await self.approve(item, label, args.model_dump(exclude_none=True)):
+                if args.changes_state and not await self.freigeben("smart_home", item, label, args.model_dump(exclude_none=True)):
                     return denial
                 self.web_mode = "smart_home"
                 result = await self.home.run(args)
@@ -1134,7 +1268,7 @@ class Session:
                 details = {"Tool": skill.name, "Beschreibung": args.description,
                            "Parameter": [parameter.model_dump() for parameter in args.parameters],
                            "Python-Code": self.skills.encode(args).decode("utf-8")}
-                if not await self.approve(item, label, details):
+                if not await self.freigeben("code", item, label, details):
                     return denial
                 result = self.skills.activate(skill)
             elif isinstance(args, FindAndClick):
@@ -1142,7 +1276,7 @@ class Session:
                 details = {"Aktion": args.action, "Fenster": plan.window.title, "Element": plan.label}
                 if plan.text is not None:
                     details["Text"] = plan.text
-                if not await self.approve(item, label, details, preview):
+                if not await self.freigeben("maus_tastatur", item, label, details, preview):
                     return denial
                 cancelled = Event()
                 try:
@@ -1164,7 +1298,7 @@ class Session:
                     result = {"status": "Autopilot-Browser geschlossen."}
                 else:
                     plan = await self.browser.plan(args)
-                    if not await self.approve(item, label, plan.details):
+                    if not await self.freigeben("browser", item, label, plan.details):
                         return denial
                     result = await self.browser.apply(plan)
             elif isinstance(args, Briefing):
@@ -1178,7 +1312,7 @@ class Session:
                     draft, sender = await asyncio.to_thread(self.everyday.prepare_mail, args.id)
                     details = {"Konto": draft["account"], "Von": sender, "An": draft["recipients"],
                                "Betreff": draft["subject"], "Nachricht": draft["body"]}
-                    if not await self.approve(item, label, details):
+                    if not await self.freigeben("senden", item, label, details):
                         return denial
                     result = await asyncio.to_thread(self.everyday.deliver_mail, draft)
                 elif args.operation == "draft":
@@ -1232,8 +1366,9 @@ class Session:
         curiosity = getattr(self.socket.app.state, "curiosity", None)
         if curiosity is not None and not self.remote:
             curiosity.touch(prompt)
-        if self.chat_job is not None and not self.chat_job.cancelled():
-            self.chat_job.result()
+        if self.chat_job is not None and self.chat_job.done() and not self.chat_job.cancelled():
+            if (fehler := self.chat_job.exception()) is not None:
+                LOGGER.warning("Vorheriger Auftrag endete mit Fehler: %s", fehler)
         self.chat_job = asyncio.create_task(self.run_chat(prompt, language))
         return self.chat_job
 
@@ -1356,7 +1491,119 @@ class Session:
             return f"Ich habe {len(items)} passende Unterhaltung{'en' if len(items) != 1 else ''} gefunden, Sir."
         return "Sir, diese Bedienung kenne ich nicht."
 
+    def signalisieren(self):
+        """Not-Halt, Teil 1 (ohne Warten): alles in DIESER Sitzung sofort abbrechen. Rückgabe: Liste der angehaltenen Dinge."""
+        gestoppt = []
+        mission = getattr(self, "mission", None)
+        if mission is not None and getattr(mission, "phase", None) in {"planning", "running", "summarizing"}:
+            mission.cancelled = True
+            gestoppt.append("Mission bzw. Agent")
+        if self.autonomous is not None:
+            with suppress(Exception):
+                self.autonomous.stop()
+            gestoppt.append("PC-Steuerung durch die KI")
+            self._browser_schliessen = True
+        for handle in self.geplant:
+            handle.cancel()
+        if self.geplant:
+            gestoppt.append("verzögerte PC-Aktion")
+        self.geplant.clear()
+        for name, job in (("Selbstbau", self.forge_job), ("Reparatur", self.repair_job)):
+            if job is not None and not job.done() and job is not asyncio.current_task():
+                job.cancel()
+                gestoppt.append(name)
+        if self.chat_job is not None and not self.chat_job.done() and self.chat_job is not asyncio.current_task():
+            self.chat_job.cancel()
+            gestoppt.append("laufender Auftrag")
+        offen = [entscheidung for entscheidung in self.pending.values() if not entscheidung.done()]
+        for entscheidung in offen:
+            entscheidung.set_result(False)
+        if offen:
+            gestoppt.append("offene Freigaben (abgelehnt)")
+        if getattr(self, "web_mode", None) == "browser":
+            self._browser_schliessen = True
+        return gestoppt
+
+    async def abschliessen(self):
+        """Not-Halt, Teil 2: auf den abgebrochenen Auftrag warten und den Browser schließen."""
+        gestoppt = []
+        job = self.chat_job
+        if job is not None and job is not asyncio.current_task():
+            with suppress(asyncio.TimeoutError, Exception):
+                await asyncio.wait_for(asyncio.gather(job, return_exceptions=True), 5)
+        if getattr(self, "_browser_schliessen", False):
+            self._browser_schliessen = False
+            with suppress(Exception):
+                await self.browser.close()
+                gestoppt.append("Browser-Autopilot")
+        return gestoppt
+
+    async def anhalten(self):
+        """Alles, was in DIESER Sitzung läuft, anhalten. Rückgabe: Liste der angehaltenen Dinge."""
+        return self.signalisieren() + await self.abschliessen()
+
+    async def not_halt(self, antworten=True):
+        """Not-Halt: alles Automatische in ALLEN Sitzungen sofort anhalten. Bleibt aktiv (auch nach Neustart), bis er aufgehoben wird."""
+        global REPAIR_TASK
+        gespeichert = ROUTINEN.nothalt_setzen(True)  # wirkt sofort im Speicher, auch wenn das Speichern scheitert
+        gestoppt = []
+        with suppress(Exception):
+            await self.voice.interrupt(self)
+        sitzungen = list(SESSIONS)
+        for sitzung in sitzungen:  # zuerst überall sofort abbrechen, erst danach warten
+            try:
+                gestoppt += sitzung.signalisieren()
+            except Exception:
+                LOGGER.exception("Not-Halt: Sitzung konnte nicht vollständig angehalten werden")
+        for sitzung in sitzungen:
+            try:
+                gestoppt += await sitzung.abschliessen()
+            except Exception:
+                LOGGER.exception("Not-Halt: Sitzung konnte nicht vollständig abgeschlossen werden")
+        if REPAIR_TASK is not None and not REPAIR_TASK.done() and REPAIR_TASK is not asyncio.current_task():
+            REPAIR_TASK.cancel()
+            gestoppt.append("Selbstreparatur")
+        with suppress(Exception):
+            import werkzeuge
+
+            if werkzeuge.alle_abbrechen():
+                gestoppt.append("Werkzeug-Aufträge")
+        if os.name == "nt":
+            if await windows_abbrechen():
+                gestoppt.append("geplanter Neustart bzw. Herunterfahren")
+            # Falls ein Befehl gerade noch dabei war, eine Abschaltung zu planen: kurz danach noch einmal abbrechen.
+            asyncio.get_running_loop().call_later(2, lambda: asyncio.ensure_future(windows_abbrechen()))
+        gestoppt = list(dict.fromkeys(gestoppt))
+        for sitzung in list(SESSIONS):
+            with suppress(Exception):
+                await sitzung.send("nothalt", aktiv=True)
+        answer = ("Not-Halt. " + (("Angehalten: " + ", ".join(gestoppt) + ". ") if gestoppt else "Es lief gerade nichts. ")
+                  + "Geplante Aufgaben, Routinen, Missionen und Agenten bleiben pausiert, bis du „Not-Halt aufheben“ sagst.")
+        if not gespeichert:
+            answer += " Achtung: Der Zustand ließ sich nicht speichern – nach einem Neustart wäre der Not-Halt aufgehoben."
+        if antworten:
+            await self.send("answer", text=answer)
+            await self.send("busy", active=False)
+        return answer
+
+    async def nothalt_aufheben(self, antworten=True):
+        war_aktiv = ROUTINEN.nothalt_aktiv()
+        ROUTINEN.nothalt_setzen(False)
+        for sitzung in list(SESSIONS):
+            with suppress(Exception):
+                await sitzung.send("nothalt", aktiv=False)
+        answer = ("Not-Halt aufgehoben. Automatik läuft wieder. Geplante Aufgaben, die mehr als 15 Minuten überfällig sind, "
+                  "hole ich nicht nach."
+                  if war_aktiv else "Es ist kein Not-Halt aktiv.")
+        if antworten:
+            await self.send("answer", text=answer)
+            await self.send("busy", active=False)
+        return answer
+
     async def run_mission(self, goal):
+        if ROUTINEN.nothalt_aktiv():
+            await self.send("studio_notice", text="Mission nicht gestartet. " + ROUTINEN.NOTHALT_HINWEIS)
+            return ROUTINEN.NOTHALT_HINWEIS
         self.mission = Mission(self, goal)
         # Kein automatischer Menüwechsel – Fortschritt nur auf Wunsch („Öffne den Missionsplaner“).
         await self.send("studio_notice", text="Mission läuft im Hintergrund. Fortschritt: „Öffne den Missionsplaner“.")
@@ -1807,6 +2054,11 @@ class Session:
         self.forge_job = asyncio.create_task(work())
 
     async def voice_chat(self, prompt, language):
+        befehl = IDENTITAET.canonical(str(prompt).strip())
+        if not self.remote and ROUTINEN.NOTHALT.match(befehl):
+            return await self.not_halt()  # auch während ein Auftrag läuft
+        if not self.remote and self.chat_busy and ROUTINEN.AUFHEBEN.match(befehl):
+            return await self.nothalt_aufheben()
         job = self.begin_chat(prompt, language)
         if job is None:
             await self.send("voice_error", text="Sir, ein Auftrag läuft bereits.")
@@ -1852,13 +2104,28 @@ class Session:
         """Feste PC-Befehle ausführen. None = nicht zuständig, normal weiterverarbeiten."""
         art = befehl[0]
 
-        async def freigabe(label, hinweis):
+        gruppe = RISIKO.PC_GRUPPEN.get("fenster_schliessen" if art == "fenster" and befehl[1] == "schliessen" else art)
+
+        async def freigabe(label, hinweis, still=False):
             item = uuid4().hex
             await self.send("tool", id=item, label=label, status="running")
-            if not await self.approve(item, label, {"Aktion": label, "Hinweis": hinweis}):
+            if not await self.freigeben(gruppe or "pc_ein_aus", item, label, {"Aktion": label, "Hinweis": hinweis}, still=still):
                 await self.send("tool", id=item, label=label, status="denied")
                 return None
             return item
+
+        async def erlaubt(label):
+            """Befehle ohne eigene Rückfrage: eingestellte Risikostufe trotzdem beachten (z. B. verboten)."""
+            if gruppe is None or RISIKO.wirksam(gruppe, self.freigabe_modus()) == "sicher":
+                return True
+            item = await freigabe(label, "Wird nach der eingestellten Risikostufe ausgeführt (System › Sicherheit).", still=True)
+            if item is not None:
+                await self.send("tool", id=item, label=label, status="done")
+            return item is not None
+
+        def nein(text):
+            return ("Das ist unter System › Sicherheit verboten." if gruppe and RISIKO.wirksam(gruppe, self.freigabe_modus()) == "verboten"
+                    else text)
 
         try:
             if art == "hilfe":
@@ -1867,11 +2134,15 @@ class Session:
                         "Lautstärke und Musik steuern, Fenster wechseln, Licht schalten, Timer stellen – einfach normal sagen.")
             if art in ("oeffnen", "webseite"):
                 _art, ziel, anzeige = befehl
+                if not await erlaubt(f"Öffnen: {anzeige}"):
+                    return nein("In Ordnung, dann nicht.")
                 await asyncio.to_thread(PC.oeffnen, ziel)
                 return f"{anzeige[0].upper()}{anzeige[1:]} ist geöffnet."
             if art == "laufwerk":
                 if not Path(befehl[1]).exists():
                     return f"Ein Laufwerk {befehl[1][:2]} gibt es auf diesem PC nicht."
+                if not await erlaubt(f"Laufwerk {befehl[1][:2]} öffnen"):
+                    return nein("In Ordnung, dann nicht.")
                 await asyncio.to_thread(PC.oeffnen, befehl[1])
                 return f"Laufwerk {befehl[1][:2]} ist geöffnet."
             if art == "programm":
@@ -1879,8 +2150,13 @@ class Session:
                 if gefunden is None:
                     return None  # kein passendes Programm – normal weiterverarbeiten
                 titel, app_id = gefunden
+                if not await erlaubt(f"Programm starten: {titel}"):
+                    return nein("In Ordnung, dann nicht.")
                 await asyncio.to_thread(PC.programm_starten, app_id)
                 return f"{titel} wird gestartet."
+            if art in ("lautstaerke", "medien", "desktop") and not await erlaubt(
+                    {"lautstaerke": "Lautstärke ändern", "medien": "Musik steuern", "desktop": "Desktop zeigen"}[art]):
+                return nein("In Ordnung, dann nicht.")
             if art == "lautstaerke":
                 _art, richtung, wert = befehl
                 if richtung in ("hoch", "runter"):
@@ -1903,6 +2179,8 @@ class Session:
                 return "Alle Fenster sind minimiert." if befehl[1] == "zeigen" else "Die Fenster sind wiederhergestellt."
             if art == "fenster":
                 _art, aktion, name = befehl
+                if not await erlaubt(f"Fenster: {name}"):
+                    return nein("In Ordnung, dann nicht.")
                 titel = await asyncio.to_thread(execute_windows, PC.fenster, aktion, name)
                 if titel is None:
                     return None  # kein passendes Fenster – vielleicht ein Solaris-Bereich
@@ -1917,7 +2195,7 @@ class Session:
                 item = await freigabe(f"{', '.join(namen)[:80]} beenden",
                                       f"{len(prozesse)} Prozess(e) werden sofort beendet. Ungespeicherte Arbeit darin geht verloren.")
                 if item is None:
-                    return "In Ordnung, ich lasse es laufen."
+                    return nein("In Ordnung, ich lasse es laufen.")
                 anzahl = await asyncio.to_thread(PC.prozesse_beenden, prozesse)
                 await self.send("tool", id=item, label="Programm beendet", status="done")
                 return f"{', '.join(namen)} ist beendet ({anzahl} Prozess{'e' if anzahl != 1 else ''})."
@@ -1928,7 +2206,8 @@ class Session:
                 teile = await asyncio.to_thread(PC.speicher)
                 return ("Speicherplatz: " + "; ".join(teile) + ".") if teile else "Ich konnte keine Laufwerke auslesen."
             if art == "bildschirm_aus":
-                asyncio.get_running_loop().call_later(1.5, PC.bildschirm_aus)
+                self.geplant.append(asyncio.get_running_loop().call_later(
+                    1.5, lambda: None if ROUTINEN.nothalt_aktiv() else PC.bildschirm_aus()))
                 return "Bildschirme gehen aus. Mausbewegung oder Taste weckt sie wieder."
             if art == "sperren":
                 await asyncio.to_thread(PC.sperren)
@@ -1939,7 +2218,7 @@ class Session:
             if art == "papierkorb":
                 item = await freigabe("Papierkorb leeren", "Alle Dateien im Papierkorb werden endgültig gelöscht.")
                 if item is None:
-                    return "In Ordnung, der Papierkorb bleibt, wie er ist."
+                    return nein("In Ordnung, der Papierkorb bleibt, wie er ist.")
                 await asyncio.to_thread(PC.papierkorb_leeren)
                 await self.send("tool", id=item, label="Papierkorb leeren", status="done")
                 return "Der Papierkorb ist leer."
@@ -1951,7 +2230,9 @@ class Session:
                               if art in ("neustart", "herunterfahren") else ""))
                 item = await freigabe(label, hinweis)
                 if item is None:
-                    return "In Ordnung, der PC bleibt, wie er ist."
+                    return nein("In Ordnung, der PC bleibt, wie er ist.")
+                if ROUTINEN.nothalt_aktiv():  # Not-Halt kam während der Rückfrage
+                    return "Nicht ausgeführt – der Not-Halt ist aktiv."
                 await self.send("tool", id=item, label=label, status="done")
                 if art in ("neustart", "herunterfahren"):
                     await asyncio.to_thread(PC.ausschalten, art == "neustart")
@@ -1959,7 +2240,11 @@ class Session:
                         " Mit „Neustart abbrechen“ kann ich das noch stoppen."
                 # Abmelden/Energiesparen erst nach der Ansage auslösen
                 aktion = PC.abmelden if art == "abmelden" else PC.ruhezustand
-                asyncio.get_running_loop().call_later(4, lambda: asyncio.ensure_future(asyncio.to_thread(aktion)))
+                def ausfuehren():
+                    if not ROUTINEN.nothalt_aktiv():  # unmittelbar vorher noch einmal prüfen
+                        asyncio.ensure_future(asyncio.to_thread(aktion))
+                self.geplant = [h for h in self.geplant if not h.cancelled()]
+                self.geplant.append(asyncio.get_running_loop().call_later(4, ausfuehren))
                 return "Die Abmeldung von Windows folgt in ein paar Sekunden." if art == "abmelden" else "Der PC geht in ein paar Sekunden in den Energiesparmodus."
         except (OSError, subprocess.SubprocessError, ValueError, RuntimeError, TimeoutError, KeyError, TypeError) as error:
             LOGGER.warning("PC-Befehl %s fehlgeschlagen: %s", art, error)
@@ -1970,6 +2255,10 @@ class Session:
 
     async def chat(self, prompt, language=None):
         prompt = IDENTITAET.canonical(prompt)  # eigener Name am Anfang wirkt wie „Jarvis“
+        if not self.remote and ROUTINEN.NOTHALT.match(prompt):
+            return await self.not_halt()
+        if not self.remote and ROUTINEN.AUFHEBEN.match(prompt):
+            return await self.nothalt_aufheben()
         if not self.remote and not getattr(self, "in_shortcut", False):
             learned = await self.learn_from(prompt)
             if isinstance(learned, tuple):
@@ -2022,15 +2311,111 @@ class Session:
             await self.send("busy", active=False)
             self.turns = [*self.turns[-3:], [{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}]]
             return answer
-        if not self.remote and not getattr(self, "in_shortcut", False) and (shortcut := SHORTCUTS.match(prompt)):
-            self.in_shortcut = True
+        if not self.remote and not getattr(self, "in_shortcut", False) and (neu := ROUTINEN.anlegen_erkennen(prompt)):
+            name, schritte = neu
             try:
+                await asyncio.to_thread(SHORTCUTS.save, name, schritte)
+                answer = (f"Routine „{name}“ ist angelegt mit {len(schritte)} Schritt{'en' if len(schritte) != 1 else ''}: "
+                          + "; ".join(schritte) + f". Starten mit „{name}“. Ändern oder löschen unter Automatik › Routinen.")
+                with suppress(Exception):
+                    await self.send("studio_state", **await asyncio.to_thread(STUDIO.state))
+            except ValueError as error:
+                answer = str(error)
+            await self.send("answer", text=answer)
+            await self.send("busy", active=False)
+            return answer
+        if not self.remote and not getattr(self, "in_shortcut", False):
+            ablauf = None
+            with suppress(Exception):
+                from werkzeuge import ablaeufe as ABLAEUFE
+
+                ablauf = await asyncio.to_thread(ABLAEUFE.per_sprache, prompt)
+            befehl = None
+            with suppress(Exception):
+                from werkzeuge import welt as WELT
+
+                befehl = WELT.routen_befehl(prompt)
+            kosten_befehl = None
+            with suppress(Exception):
+                kosten_befehl = WELT.kosten_befehl(prompt)
+            if kosten_befehl is not None:  # „Was kostet die Fahrt nach Hamburg?“
+                try:
+                    strecke, kosten, answer = await WELT.kosten_fuer(*kosten_befehl)
+                    await self.send("wz", bereich="welt", route=strecke)
+                    await self.send("ui_navigate", tab="welt")
+                except ValueError as fehler:
+                    answer = str(fehler)
+                await self.send("answer", text=answer)
+                await self.send("busy", active=False)
+                return answer
+            if befehl is not None:  # „Route von A nach B“ → Welt-Seite mit Navi
+                try:
+                    strecke = await WELT.route(*befehl)
+                except ValueError:
+                    strecke = None  # z. B. „von hier nach Hause“: dann antwortet Solaris ganz normal
+                if strecke is not None:
+                    await self.send("wz", bereich="welt", route=strecke)
+                    await self.send("ui_navigate", tab="welt")
+                    answer = WELT.routen_satz(strecke)
+                    await self.send("answer", text=answer)
+                    await self.send("busy", active=False)
+                    return answer
+            if ablauf is not None:  # Studio-Ablauf per Sprachwort oder „Starte Ablauf …“
+                if ABLAEUFE.laeuft():
+                    answer = "Es läuft schon ein Ablauf. Sag „Stopp“, um ihn abzubrechen."
+                else:
+                    answer = await ABLAEUFE.ausfuehren(self, ablauf, "sprache")
+                await self.send("answer", text=answer)
+                await self.send("busy", active=False)
+                return answer
+        if (not self.remote and not getattr(self, "in_shortcut", False)
+                and (shortcut := ROUTINEN.finden(prompt, await asyncio.to_thread(SHORTCUTS.load)))):
+            if ROUTINEN.nothalt_aktiv():
+                answer = f"Die Routine „{shortcut['phrase']}“ starte ich nicht. " + ROUTINEN.NOTHALT_HINWEIS
+                await self.send("answer", text=answer)
+                await self.send("busy", active=False)
+                return answer
+            self.in_shortcut = True
+            erledigt, fehlgeschlagen, abgearbeitet = 0, [], 0
+            try:
+                await self.send("studio_notice", text=f"Routine „{shortcut['phrase']}“ läuft ({len(shortcut['steps'])} Schritte).")
                 for step in shortcut["steps"]:
-                    await self.chat(step, language)
+                    if ROUTINEN.nothalt_aktiv():
+                        break
+                    abgearbeitet += 1
+                    if (sekunden := ROUTINEN.wartezeit(step)) is not None:
+                        await asyncio.sleep(sekunden)
+                        erledigt += 1
+                        continue
+                    vorher = getattr(self, "verweigert", 0)
+                    try:
+                        ergebnis = await self.chat(step, language)
+                    except asyncio.CancelledError:
+                        with suppress(Exception):
+                            await asyncio.shield(self.send("studio_notice", error=True, text=(
+                                f"Routine „{shortcut['phrase']}“ abgebrochen nach {abgearbeitet - 1} von {len(shortcut['steps'])} Schritten.")))
+                        raise
+                    except Exception:
+                        LOGGER.exception("Routinen-Schritt fehlgeschlagen: %s", step)
+                        ergebnis = None
+                    if getattr(self, "verweigert", 0) != vorher:
+                        ergebnis = None  # Schritt wurde abgelehnt oder ist verboten – nicht als erledigt zählen
+                    if ergebnis:
+                        erledigt += 1
+                    else:
+                        fehlgeschlagen.append(step)
             finally:
                 self.in_shortcut = False
-            answer = f"Kurzbefehl „{shortcut['phrase']}“ ist erledigt, Sir."
+            gesamt = len(shortcut["steps"])
+            if abgearbeitet < gesamt:
+                answer = f"Routine „{shortcut['phrase']}“ angehalten nach {abgearbeitet} von {gesamt} Schritten."
+            elif fehlgeschlagen:
+                answer = (f"Routine „{shortcut['phrase']}“ fertig: {erledigt} von {gesamt} Schritten geklappt. "
+                          "Nicht geklappt: " + ", ".join(f"„{text[:60]}“" for text in fehlgeschlagen) + ".")
+            else:
+                answer = f"Routine „{shortcut['phrase']}“ ist erledigt."
             await self.send("answer", text=answer)
+            await self.send("busy", active=False)
             return answer
         # Selbst gebaute Befehle (backend/skills/befehle) – nicht bei Bau- oder Upgrade-Aufträgen.
         if (not self.remote and not BUILD_PHRASE.match(prompt) and not EVOLVE_PHRASE.match(prompt)
@@ -2233,12 +2618,15 @@ class Session:
                 if choice in {"fokusmodus", "focus mode"}:
                     self.last_timer = (await self.everyday.add_timer(25 * 60, "Fokuszeit"), time.monotonic())
                     messages.append("Die Fokuszeit läuft für 25 Minuten.")
-                try:
-                    status = await media(Media(operation="pause"))
-                    await self.send("assistant_media", **status)
-                    messages.append("Die Wiedergabe pausiert.")
-                except (ValueError, OSError, RuntimeError, TimeoutError, ImportError):
-                    messages.append("Keine Mediensitzung pausiert.")
+                if await self.gesperrt("fenster_ton", uuid4().hex, "Wiedergabe pausieren"):
+                    messages.append("Die Wiedergabe bleibt unverändert (Fenster & Ton ist verboten).")
+                else:
+                    try:
+                        status = await media(Media(operation="pause"))
+                        await self.send("assistant_media", **status)
+                        messages.append("Die Wiedergabe pausiert.")
+                    except (ValueError, OSError, RuntimeError, TimeoutError, ImportError):
+                        messages.append("Keine Mediensitzung pausiert.")
                 if choice in {"gute nacht", "good night"}:
                     scene = self.everyday.config.get("JARVIS_GOOD_NIGHT_SCENE", "")
                     if scene and self.home.enabled:
@@ -2546,6 +2934,7 @@ class Session:
                 with suppress(Exception):
                     self.voice.greet(self)
             await self.brain_state()
+            await self.send("nothalt", aktiv=ROUTINEN.nothalt_aktiv())
             await self.everyday.send_state(self)
             diagnostics_job = asyncio.create_task(self.diagnostics())
             await self.send("evolve_state", phase="idle", undo=self.desktop and LAST_UPGRADE.is_file())
@@ -2643,8 +3032,11 @@ class Session:
                     try:
                         if avatar_updates.get("avatar") == "eigenes_bild" and not avatar_image.revision():
                             raise ValueError("Bitte zuerst ein Bild auswählen.")
-                        if "name" not in message and avatar_updates:
-                            await asyncio.to_thread(IDENTITAET.set_avatar, avatar_updates)
+                        if "name" not in message and (avatar_updates or "hintergrund" in message):
+                            if "hintergrund" in message:
+                                await asyncio.to_thread(IDENTITAET.set_hintergrund, message.get("hintergrund"))
+                            if avatar_updates:
+                                await asyncio.to_thread(IDENTITAET.set_avatar, avatar_updates)
                             await self.send("studio_notice", text="Aussehen gespeichert.")
                         else:
                             value = await asyncio.to_thread(
@@ -2752,6 +3144,9 @@ class Session:
                 if isinstance(kind, str) and kind in {"voice_profile", "voice_preview", "voice_lock", "voice_follow", "voice_enroll", "voice_enroll_cancel", "voice_settings_get", "voice_onboard_finish", "voice_calibrate", "voice_calibrate_cancel", "voice_readout", "voice_person", "voice_sample_record", "voice_sample_cancel", "voice_sample_delete", "voice_sample_finish", "voice_select", "voice_languages"}:
                     await self.voice.change_settings(self, kind, message)
                     continue
+                if kind == "nothalt" and type(message.get("aktiv")) is bool:
+                    await (self.not_halt() if message["aktiv"] else self.nothalt_aufheben())
+                    continue
                 if kind == "approval" and isinstance(message.get("id"), str):
                     future = self.pending.get(message["id"])
                     if future is not None and not future.done() and type(message.get("approved")) is bool:
@@ -2764,6 +3159,10 @@ class Session:
                     elif self.desktop and SHUTDOWN_PHRASE.fullmatch(prompt.strip()):
                         await self.request_shutdown()
                         await self.send("busy", active=self.chat_busy)
+                    elif ROUTINEN.NOTHALT.match(IDENTITAET.canonical(prompt.strip())):
+                        await self.not_halt()
+                    elif self.chat_busy and ROUTINEN.AUFHEBEN.match(IDENTITAET.canonical(prompt.strip())):
+                        await self.nothalt_aufheben()
                     elif INTERRUPT_PHRASE.fullmatch(prompt.strip()):
                         await self.voice.interrupt(self)
                         stopped = "Sprachausgabe gestoppt, Sir."

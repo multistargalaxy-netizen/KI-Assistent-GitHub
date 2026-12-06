@@ -228,15 +228,40 @@ class Shortcuts:
         if not phrase or not steps:
             raise ValueError("Bitte ein Stichwort und mindestens einen Schritt eingeben.")
         items = [item for item in self.load() if item["id"] != ident]
-        if any(item["phrase"].casefold() == phrase.casefold() for item in items):
-            raise ValueError("Diesen Kurzbefehl gibt es schon.")
+        try:
+            from jarvis.routinen import kern
+        except ImportError:
+            kern = str.casefold
+        if any(item["phrase"].casefold() == phrase.casefold() or kern(item["phrase"]) == kern(phrase) for item in items):
+            raise ValueError("Eine Routine mit diesem Stichwort gibt es schon (auch „X“ und „X-Modus“ gelten als gleich).")
         items.append({"id": ident or uuid.uuid4().hex[:10], "phrase": phrase, "steps": steps})
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def delete(self, ident):
-        self.path.write_text(json.dumps([item for item in self.load() if item["id"] != ident], ensure_ascii=False,
+        items = self.load()
+        weg = next((item for item in items if item["id"] == ident), None)
+        if weg is not None:
+            # Gelöschte Routinen landen im Papierkorb von Solaris (System › Papierkorb) und lassen sich zurückholen.
+            # Erst sichern, dann löschen – klappt das Sichern nicht, bleibt die Routine erhalten.
+            from werkzeuge.speicher import in_papierkorb
+
+            in_papierkorb("routine", weg["phrase"], weg)
+        self.path.write_text(json.dumps([item for item in items if item["id"] != ident], ensure_ascii=False,
                                         indent=2), encoding="utf-8")
+
+    def restore(self, item):
+        items = [entry for entry in self.load() if entry["id"] != item.get("id")]
+        phrase = str(item.get("phrase", ""))
+        try:
+            from jarvis.routinen import kern
+        except ImportError:
+            kern = str.casefold
+        if any(entry["phrase"].casefold() == phrase.casefold() or kern(entry["phrase"]) == kern(phrase) for entry in items):
+            item = {**item, "phrase": phrase + " (wiederhergestellt)"}
+        items.append(item)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def match(self, prompt):
         text = re.sub(r"^(?:(?:hey|hallo|ok)\s+)?(?:jarvis|computer)?[\s,]*", "", str(prompt).casefold()).strip(" .!?")

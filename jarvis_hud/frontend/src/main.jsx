@@ -17,6 +17,10 @@ import StudioPanel, { STUDIO_SECTIONS, StudioStatus, uploadFile } from './Studio
 import { UpdateFenster, UpdatePanel } from './Werkzeuge.jsx'
 import { useUiSprache } from './Werkzeuge.jsx'
 import { installSelectSkin } from './selectSkin.js'
+import Zentrale from './zentrale/Zentrale.jsx'
+import Seite from './zentrale/Seite.jsx'
+import AblaufStudio from './zentrale/AblaufStudio.jsx'
+import Welt from './zentrale/Welt.jsx'
 
 installSelectSkin()
 import VoiceControls from './VoiceControls.jsx'
@@ -291,6 +295,33 @@ function NamePicker({ identity, send, first, onClose, onPreview, reactorDesign, 
   </dialog>
 }
 
+// Hat die Farbe genug Sättigung, um als Grundfarbe zu wirken? (Silber/Weiß aus manchen Logos ergibt sonst eine graue Oberfläche)
+function farbig(farbe) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(String(farbe || '').trim())?.[1]
+  if (!hex) return false
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  const max = Math.max(r, g, b), min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1))
+  return sat >= .3 && l > .15 && l < .9
+}
+
+// Hintergrundbild wählen: kleine Vorschaukacheln, Klick übernimmt sofort.
+function AppearanceBackground({ selected, disabled, onSelect }) {
+  return <div className="appearance-backgrounds" role="radiogroup" aria-label="Hintergrundbild">
+    <span>Hintergrund</span>
+    <div className="appearance-background-list">
+      {BACKGROUND_LIST.map(item => {
+        const thumb = thumbnailUrl(item.id)
+        const label = item.id === 'stadt' ? 'Ohne Bild' : item.label
+        return <button key={item.id} type="button" role="radio" aria-checked={selected === item.id} disabled={disabled} title={label}
+          className={thumb ? '' : 'ohne-bild'} style={thumb ? { '--hg-bild': thumb } : undefined} onClick={() => onSelect(item.id)}>
+          <span>{label}</span></button>
+      })}
+    </div>
+  </div>
+}
+
 function AppearanceColor({ selected, color, disabled, onSelect }) {
   const [picked, setPicked] = useState(color)
   return <fieldset className="appearance-colors" disabled={disabled}>
@@ -340,7 +371,7 @@ const ResizeEdges = () => DESKTOP ? <div className="resize-edges" aria-hidden="t
 </div> : null
 const LABELS = { running: 'Läuft', done: 'Erledigt', denied: 'Abgelehnt', failed: 'Fehler', interrupted: 'Unterbrochen' }
 const DEEP_ROLES = ['Architekt', 'Executor', 'Reviewer']
-const TABS = ['hud', 'studio', 'work', 'wissen', 'memory', 'werkzeuge', 'vision', 'lab', 'blueprint', 'automatik', 'routines', 'verbindungen', 'mcp', 'syscore', 'forge', 'voice', 'settings']
+const TABS = ['hud', 'studio', 'work', 'wissen', 'memory', 'werkzeuge', 'vision', 'lab', 'blueprint', 'automatik', 'ablaeufe', 'welt', 'routines', 'verbindungen', 'mcp', 'syscore', 'forge', 'voice', 'settings']
 const NAVIGATION = {
   hud: ['Start', 'core'], studio: ['Gespräch', 'studio'], lab: ['Kreativ', 'lab'], syscore: ['System', 'syscore'], blueprint: ['3D-Ansicht', 'viewer'], memory: ['Erinnerungen', 'vault'],
   routines: ['Routinen', 'routines'], mcp: ['Erweiterungen', 'mcp'],
@@ -356,18 +387,18 @@ const AREAS = [
     ['studio', 'chats', 'Gespräche'], ['studio', 'ordner', 'Ordner'], ['studio', 'files', 'Dateien'],
     ['work', 'notes', 'Notizbuch'], ['work', 'templates', 'Prompt-Vorlagen'], ['work', 'history', 'Chatverlauf']]],
   ['wissen', 'Wissen', 'wissen', [['wissen', 'knowledge', 'Wissensarchiv'], ['memory', null, 'Erinnerungen'],
-    ['wissen', 'bedeutung', 'Bedeutungssuche'], ['wissen', 'translate', 'Übersetzen']]],
+    ['wissen', 'bedeutung', 'Bedeutungssuche'], ['wissen', 'translate', 'Übersetzen'], ['welt', null, 'Welt & Navi']]],
   ['werkzeuge', 'Werkzeuge', 'werkzeuge', [['werkzeuge', 'dateien', 'Dateien'], ['werkzeuge', 'editor', 'Editor'], ['werkzeuge', 'terminal', 'Terminal'],
     ['werkzeuge', 'browser', 'Browser'], ['werkzeuge', 'kalender', 'Kalender'], ['werkzeuge', 'player', 'Player'], ['werkzeuge', 'transkript', 'Abschrift'],
     ['werkzeuge', 'canvas', 'HTML-Vorschau'], ['werkzeuge', 'camera', 'Kamera'], ['vision', null, 'Bildschirm-Analyse'], ['werkzeuge', 'tools', 'Werkzeugliste']]],
   ['kreativ', 'Kreativ', 'lab', [['lab', 'images', 'Bilder'], ['lab', 'draw', 'Zeichnen'], ['blueprint', null, '3D-Ansicht']]],
   ['zuhause', 'Zuhause & Automatik', 'automatik', [['automatik', 'smarthome', 'Smart Home'], ['routines', null, 'Routinen'],
-    ['automatik', 'schedule', 'Zeitplan'], ['automatik', 'shortcuts', 'Kurzbefehle'], ['automatik', 'agenten', 'Agenten'], ['automatik', 'mission', 'Missionen']]],
+    ['automatik', 'schedule', 'Zeitplan'], ['automatik', 'shortcuts', 'Routinen'], ['automatik', 'agenten', 'Agenten'], ['automatik', 'mission', 'Missionen'], ['ablaeufe', null, 'Studio (Abläufe)']]],
   ['verbindungen', 'Verbindungen', 'verbindungen', [['verbindungen', 'uebersicht', 'Was ist aktiv?'], ['verbindungen', 'dienste', 'Online-Dienste'], ['verbindungen', 'apis', 'API-Befehle'],
     ['verbindungen', 'access', 'Zugänge'], ['mcp', null, 'Erweiterungen']]],
   ['system', 'System', 'syscore', [['settings', 'model', 'KI-Anbieter'], ['syscore', 'model', 'Lokale Modelle'], ['settings', 'audio', 'Stimme & Audio'],
     ['voice', null, 'Sicherheit & Stimmerkennung'], ['settings', 'appearance', 'Aussehen'], ['syscore', 'sprache', 'Sprache'], ['syscore', 'profile', 'Profile'],
-    ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['syscore', 'sprachbefehle', 'Sprachbefehle'], ['syscore', 'startdiagnose', 'Startdiagnose'], ['settings', 'update', 'Update'], ['forge', null, 'Selbst-Upgrade']]],
+    ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['syscore', 'sprachbefehle', 'Sprachbefehle'], ['syscore', 'startdiagnose', 'Startdiagnose'], ['syscore', 'sicherheit', 'Sicherheit'], ['settings', 'update', 'Update'], ['forge', null, 'Selbst-Upgrade']]],
 ]
 const MENU_ENTRIES = AREAS.flatMap(([area, areaLabel, icon, items]) => items.map(([tab, section, label]) =>
   ({ key: tab + ':' + (section ?? ''), area, areaLabel, icon, tab, section, label })))
@@ -389,13 +420,13 @@ const OLD_NAMES = { 'vision:': 'optical sensor', 'memory:': 'memory vault gedäc
   'wissen:translate': 'sprachmatrix', 'werkzeuge:camera': 'kamera-auge', 'automatik:schedule': 'zeitplaner', 'werkzeuge:transkript': 'transkribierer',
   'werkzeuge:canvas': 'html canvas', 'settings:model': 'ki-modell gehirn', 'settings:appearance': 'oberfläche module' }
 const SEARCH_WORDS = {
-  hud: 'start auge dashboard konsole übersicht', studio: 'modus pygpt chat', work: 'notizen vorlagen arbeitsplatz',
+  hud: 'start auge dashboard konsole übersicht', welt: 'karte navi navigation route weg strecke km fahrzeit erdbeben flugzeuge nachrichten', ablaeufe: 'studio workflow ablauf abläufe baukasten automatisierung zeitplan', studio: 'modus pygpt chat', work: 'notizen vorlagen arbeitsplatz',
   memory: 'gedächtnis vault dokumente erinnerung fakten', lab: 'kreativ bilder zeichnen übersetzen', blueprint: '3d modell viewer stl',
   forge: 'upgrade selbst bauen fähigkeit evolution lernbuch wunschliste lernen vorbauen baumeister claude codex fehler reparatur reparieren selbstheilung', routines: 'alltag termine musik medien wecker timer lautstärke',
   vision: 'kamera bildschirm fenster sensor', mcp: 'erweiterungen plugins server', syscore: 'system neuralkern modell',
   wissen: 'wissen archiv dokumente übersetzen', werkzeuge: 'werkzeuge tools plugins', automatik: 'automatik mission zeitplan kurzbefehle smart home licht lampen', verbindungen: 'verbindungen zugänge schlüssel konten dienste',
-  voice: 'stimme sicherheit voice-lock stimmprobe sprecher name anrede assistent umbenennen personen', settings: 'einstellungen optionen bildschirm monitor fernseher größe auflösung',
-  'studio:modes': 'modus agent recherche vision experten', 'studio:mission': 'plan schritte agent', 'studio:shortcuts': 'stichwort makro routine',
+  voice: 'stimme sicherheit voice-lock stimmprobe sprecher name anrede assistent umbenennen personen diktieren diktat diktiertaste schreiben sprechen tippen', settings: 'einstellungen optionen bildschirm monitor fernseher größe auflösung',
+  'studio:modes': 'modus agent recherche vision experten', 'studio:mission': 'plan schritte agent', 'studio:shortcuts': 'stichwort makro routine routinen kurzbefehl kurzbefehle modus modi feierabend ablauf',
   'studio:presets': 'persona assistent charakter', 'studio:chats': 'logbuch verlauf unterhaltungen export pdf word löschen umbenennen',
   'studio:files': 'datei upload anhang hochladen audio video', 'studio:knowledge': 'wissen dokumente suche index',
   'studio:images': 'bild generieren erzeugen', 'studio:schedule': 'zeitplan aufgabe später wiederholen', 'studio:translate': 'übersetzen sprache englisch',
@@ -407,7 +438,7 @@ const SEARCH_WORDS = {
   'studio:transkript': 'transkribieren abschreiben audio video text', 'studio:kalender': 'kalender termine notizen tag', 'studio:agenten': 'agenten baukasten agent workflow',
   'studio:apis': 'api befehle schnittstelle webhook', 'studio:dienste': 'google gmail drive youtube x twitter facebook bitbucket tuya video sftp dienste konten',
   'studio:bedeutung': 'bedeutung semantisch suche embeddings', 'studio:profile': 'profile profil umschalten', 'studio:ordner': 'ordner gespräche sortieren',
-  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:uebersicht': 'übersicht status was ist aktiv aktiv eingerichtet verbunden ampel alles testen läuft funktioniert', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen', 'studio:startdiagnose': 'startdiagnose diagnose start reparatur repariert fehler prüfen hinweise rückgängig undo', 'studio:sprachbefehle': 'sprachbefehle befehle hilfe was kann ich sagen sprechen stimme kommandos liste beispiele pc steuern',
+  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:uebersicht': 'übersicht status was ist aktiv aktiv eingerichtet verbunden ampel alles testen läuft funktioniert', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen', 'studio:sicherheit': 'sicherheit risikostufen risiko freigabe freigaben protokoll verboten erlauben rechte darf', 'studio:startdiagnose': 'startdiagnose diagnose start reparatur repariert fehler prüfen hinweise rückgängig undo', 'studio:sprachbefehle': 'sprachbefehle befehle hilfe was kann ich sagen sprechen stimme kommandos liste beispiele pc steuern',
   'settings:appearance': 'farbe farbauswahl akzentfarbe hologramm kern reaktor avatar gesicht aussehen auge design größe skalierung oberfläche hand tracking lernen bildschirm monitor fernseher auflösung zoom', 'work:notes': 'notiz', 'work:templates': 'prompt vorlage', 'work:history': 'verlauf',
 }
 const STUDIO_GROUPS = {
@@ -417,7 +448,7 @@ const STUDIO_GROUPS = {
   lab: ['images', 'draw'],
   automatik: ['smarthome', 'schedule', 'shortcuts', 'agenten', 'mission'],
   verbindungen: ['uebersicht', 'dienste', 'apis', 'access'],
-  syscore: ['model', 'sprache', 'profile', 'sicherung', 'papierkorb', 'sprachbefehle', 'startdiagnose'],
+  syscore: ['model', 'sprache', 'profile', 'sicherung', 'papierkorb', 'sprachbefehle', 'startdiagnose', 'sicherheit'],
 }
 const studioTab = section => Object.keys(STUDIO_GROUPS).find(key => STUDIO_GROUPS[key].includes(section)) ?? 'studio'
 const groupSections = tab => Object.fromEntries((STUDIO_GROUPS[tab] ?? []).map(id => [id, STUDIO_SECTIONS[id]]))
@@ -750,6 +781,10 @@ function App() {
   const [audioRoute, setAudioRoute] = useState(null)
   const [voiceSettings, setVoiceSettings] = useState(null)
   const [diagnostics, setDiagnostics] = useState(null)
+  const [notHalt, setNotHalt] = useState(false)
+  const [diktat, setDiktat] = useState(null)
+  const diktatTimer = useRef(null)
+  useEffect(() => () => clearTimeout(diktatTimer.current), [])
   const [calibration, setCalibration] = useState(null)
   const [voiceSample, setVoiceSample] = useState(null)
   const [approvalVoice, setApprovalVoice] = useState('idle')
@@ -944,6 +979,7 @@ function App() {
 
   useEffect(() => {
     const shell = workspace.current
+    if (!shell) return undefined  // Zentrale/Seite: die klassische Hülle ist gerade nicht da
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     let activeCard, latest, frame
     function light() {
@@ -984,6 +1020,35 @@ function App() {
       shell.removeEventListener('pointermove', move)
       shell.removeEventListener('pointerleave', reset)
       reduced.removeEventListener('change', reset)
+    }
+  }, [tab === 'hud', studio?.settings?.oberflaeche])
+
+  // Zentrale: Das Auge schaut zur Maus. Bezugspunkt ist die Mitte des Auges, nicht die des Fensters.
+  useEffect(() => {
+    let bild = null, letzte = null
+    const folgen = () => {
+      bild = null
+      const buehne = document.querySelector('.zj .zj-auge #cockpit-reactor-stage')
+      if (!buehne || !letzte) return
+      const r = buehne.getBoundingClientRect()
+      const halb = Math.max(120, Math.min(r.width, r.height) / 2)
+      pointer.current = {
+        x: Math.max(-1, Math.min(1, (letzte.clientX - (r.left + r.width / 2)) / halb)),
+        y: Math.max(-1, Math.min(1, ((r.top + r.height / 2) - letzte.clientY) / halb)),
+      }
+    }
+    const bewegt = event => {
+      if (event.pointerType === 'touch') return
+      letzte = event
+      if (bild == null) bild = requestAnimationFrame(folgen)
+    }
+    const weg = () => { if (document.querySelector('.zj .zj-auge')) pointer.current = { x: 0, y: 0 } }
+    addEventListener('pointermove', bewegt)
+    document.documentElement.addEventListener('pointerleave', weg)
+    return () => {
+      cancelAnimationFrame(bild)
+      removeEventListener('pointermove', bewegt)
+      document.documentElement.removeEventListener('pointerleave', weg)
     }
   }, [])
 
@@ -1030,6 +1095,8 @@ function App() {
         setApproval(null)
         setShutdown(null)
         setVoiceSettings(null)
+        clearTimeout(diktatTimer.current)
+        setDiktat(null)
         setDiagnostics(null)
         setScreenshot(null)
         clearTimeout(wakeTimer)
@@ -1061,6 +1128,8 @@ function App() {
         setSpeaker(undefined)
         setAudioRoute(null)
         setVoiceSettings(null)
+        clearTimeout(diktatTimer.current)
+        setDiktat(null)
         setWake(false)
         setLevel(0)
         setBands([])
@@ -1146,6 +1215,13 @@ function App() {
             }
             break
           case 'startup_diagnostics': setDiagnostics(event); break
+          case 'nothalt': setNotHalt(Boolean(event.aktiv)); break
+          case 'diktat':
+            clearTimeout(diktatTimer.current)
+            setDiktat({ phase: event.phase, text: event.text ?? '', error: Boolean(event.error) })
+            if (['fertig', 'leer', 'fehler'].includes(event.phase))
+              diktatTimer.current = setTimeout(() => setDiktat(null), event.error ? 7000 : 3500)
+            break
           case 'audio_state': setAudioRoute(event); break
           case 'workspace_library': setLibrary(event); break
           case 'studio_state':
@@ -1518,6 +1594,187 @@ function App() {
   </section>
   const optical = <OpticalSensor status={visionStatus} scan={scan} watched={watched} windows={windows} connected={connected}
       busy={busy} ready={model === 'ready'} send={send} submit={submit} />
+  const modulInhalt = <>
+            <div className="module-right">
+              <div id="panel-vision" role="tabpanel" aria-labelledby="tab-vision" hidden={tab !== 'vision'}>
+                {tab === 'vision' && optical}
+              </div>
+              <div id="panel-studio" role="tabpanel" aria-labelledby={'tab-' + tab} hidden={!STUDIO_GROUPS[tab]}>
+                {STUDIO_GROUPS[tab] && <StudioPanel section={studioSection} studio={studio} send={send} busy={busy}
+                  notice={studioNotice} notify={setStudioNotice} active={studioActive} draft={studioDraft} query={studioQuery} translation={translation} mission={mission} imageBusy={imageBusy} camera={camera} onOpened={() => {}} wz={wz} />}
+                {tab === 'syscore' && studioSection === 'startdiagnose' && startReport}
+              </div>
+              {tab === 'welt' && <div id="panel-welt" role="tabpanel">
+                <Welt daten={wz.welt} send={send} />
+              </div>}
+              {tab === 'ablaeufe' && <div id="panel-ablaeufe" role="tabpanel">
+                <AblaufStudio daten={wz.ablauf} agenten={wz.agenten?.liste ?? []} send={send} notHalt={notHalt} />
+              </div>}
+              <div id="panel-work" role="tabpanel" aria-labelledby="tab-work" hidden={tab !== 'work'}>
+                <WorkspacePanel section={workSection} library={library} connected={connected} messages={messages} useDraft={useDraft} />
+              </div>
+              <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden={tab !== 'settings'}>
+                <section className="panel" aria-label={SETTINGS_SECTIONS[settingsSection]}>
+                  <div className="panel-caption"><h2>{SETTINGS_SECTIONS[settingsSection]}</h2></div>
+                  <div className="module-body settings-group">
+                    {settingsSection === 'model' && <BrainControls brain={brain} connected={connected} busy={busy}
+                      localStatus={modelText[model]} models={localModels} onSelect={mode => send('brain_select', { mode })} />}
+                    {settingsSection === 'audio' && <>
+                        <AudioSettings state={audioRoute} send={send} />
+                      <div className="hud-switches">
+                        <VoiceProfile settings={voiceSettings} send={send} />
+                        <Readout settings={voiceSettings} send={send} />
+                        <button type="button" className="secondary" disabled={!voiceSettings || voice.muted}
+                          onClick={() => send('voice_preview', { profile: voiceSettings.profile })}>Aktive Stimme anhören</button>
+                        {DESKTOP && <button type="button" className="secondary" disabled={!voiceSettings}
+                          onClick={() => setReopenSetup(true)}>Sprache einrichten</button>}
+                        <button type="button" className="secondary" onClick={() => openTab('voice')}>Stimmprobe & Voice-Lock</button>
+                      </div>
+                    </>}
+                    {settingsSection === 'update' && <UpdatePanel wz={wz} send={send} />}
+                    {settingsSection === 'appearance' && <>
+                      <AppearanceColor key={identity.akzentfarbe ?? accent} selected={identity.akzentfarbe} color={accent}
+                        disabled={!connected || !identity.loaded || !identity.chosen} onSelect={color => {
+                          if (send('identity_set', { akzentfarbe: color })) {
+                            setIdentity(current => ({ ...current, akzentfarbe: color }))
+                          }
+                        }} />
+                      <AppearanceBackground selected={identity.hintergrund ?? 'stadt'} disabled={!connected || !identity.loaded || !identity.chosen}
+                        onSelect={id => {
+                          if (send('identity_set', { hintergrund: id })) setIdentity(current => ({ ...current, hintergrund: id }))
+                        }} />
+                      <button type="button" className="secondary" disabled={!connected || !identity.loaded}
+                        onClick={() => setAvatarDialog(true)}>Gesicht ändern …</button>
+                      <button type="button" className="secondary" onClick={() => setReactorPicker(true)}>Hologramm-Design …</button>
+                      {DESKTOP && <div className="hud-switches">
+                        <ScreenPicker screens={screens} onMove={moveScreen} />
+                        <button type="button" className="secondary" onClick={openNamePicker}>Name des Assistenten ändern …</button>
+                        {autoZoom && <button type="button" className="secondary" role="switch" aria-checked={autoZoom.enabled}
+                          title="Auf Bildschirmen mit höherer Auflösung (z. B. 4K-Fernseher) vergrößert JARVIS sich automatisch, damit er gleich groß wirkt."
+                          onClick={async () => setAutoZoom(await window.pywebview?.api?.autozoom?.(!autoZoom.enabled))}>
+                          <span className={'led ' + (autoZoom.enabled ? 'online' : '')} aria-hidden="true" />
+                          Größe an Bildschirm anpassen{autoZoom.enabled && autoZoom.zoom > 1.01 ? ` (gerade ${Math.round(autoZoom.zoom * 100)} %)` : ''}
+                        </button>}
+                        <p className="hand-status">Du kannst auch sagen: „Jarvis, wechsel auf den Fernseher“, „… auf den linken Bildschirm“, „… auf Monitor 2“
+                          oder fragen „Auf welchem Bildschirm bist du?“</p>
+                      </div>}
+                      <div className="hud-switches">
+                        {DESKTOP && <label className="voice-profile"><span>Größe der Oberfläche</span>
+                          <select value={String(uiScale?.scale ?? 1.25)} disabled={!uiScale || uiScale.restart}
+                            onChange={event => send('ui_scale_set', { scale: Number(event.target.value) })}>
+                            {[[1, '100 %'], [1.15, '115 %'], [1.25, '125 % (Standard)'], [1.4, '140 %'], [1.6, '160 %'], [1.8, '180 %']].map(([value, label]) =>
+                              <option key={value} value={String(value)}>{label}</option>)}
+                          </select>
+                        </label>}
+                        {uiScale?.restart && <p className="hand-status" role="status">JARVIS startet neu, um die neue Größe zu übernehmen …</p>}
+                        <button type="button" className="secondary" role="switch" aria-checked={Boolean(curiosity?.enabled)} disabled={!curiosity}
+                          title="Lernt im Ruhemodus selbstständig aus öffentlichen Quellen und speichert belegte Erkenntnisse im Gedächtnis."
+                          onClick={() => send('curiosity_set', { active: !curiosity?.enabled })}>
+                          <span className={'led ' + (curiosity?.enabled ? 'online' : '')} aria-hidden="true" />Selbstständig lernen (Ruhemodus)
+                        </button>
+                        {curiosity?.enabled && <p className="hand-status" role="status">
+                          {curiosity.learning ? `Lernt gerade${curiosity.topic ? ': ' + curiosity.topic : ' …'}` : `Heute gelernt: ${curiosity.today} / ${curiosity.limit}`}
+                          {!curiosity.learning && curiosity.recent?.[0] && ` · zuletzt: ${curiosity.recent[0].topic}`}
+                        </p>}
+                        <button type="button" className="secondary" role="switch" aria-checked={hudAudio} data-hud-audio onClick={toggleHudAudio}>
+                          <span className={'led ' + (hudAudio ? 'online' : '')} aria-hidden="true" />HUD Audio
+                        </button>
+                        <button type="button" className="secondary" role="switch" aria-checked={['loading', 'on'].includes(hand.state)} onClick={hand.toggle}>
+                          <span className={'led ' + (hand.state === 'on' ? 'online' : '')} aria-hidden="true" />Hand-Tracking (Webcam)
+                        </button>
+                      </div>
+                      {hand.message && <p className="hand-status" role="status">{hand.message}
+                        {hand.state === 'on' && ' Pinch-Ziehen · Wischen · Handfläche halten'}</p>}
+                        <div className="hud-switches">
+                          <button type="button" className="secondary" onClick={() => openTab('mcp')}>MCP-Erweiterungen</button>
+                          <button type="button" className="secondary" onClick={() => openTab('memory')}>Gedächtnis & Dokumente</button>
+                          <button type="button" className="secondary" onClick={() => openTab('routines')}>Routinen verwalten</button>
+                        </div>
+                    </>}
+                  </div>
+                </section>
+              </div>
+              <div id="panel-routines" role="tabpanel" aria-labelledby="tab-routines" hidden={tab !== 'routines'}>
+                <EverydayWidgets state={agenda} player={player} volume={volume} connected={connected} busy={busy}
+                  error={assistantError} send={send} />
+                <section className="panel activity">
+                  <div className="panel-caption"><h2>Befehls-Historie</h2>{tools.length > 0 && <span className="bracket">{tools.length}</span>}</div>
+                  {tools.length ? <ol>{tools.map(tool => <li key={tool.id}><span>{tool.label}</span><strong className={tool.status}>{LABELS[tool.status]}</strong></li>)}</ol> : <p className="empty-activity">Tool-Aktionen erscheinen hier.</p>}
+                  {(messages.length > 0 || tools.length > 0) && <button type="button" className="text-button clear" disabled={busy} onClick={() => { setMessages([]); setTools([]); setScreenshot(null); socket.current?.close() }}>Verlauf leeren</button>}
+                </section>
+              </div>
+              <div id="panel-blueprint" role="tabpanel" aria-labelledby="tab-blueprint" hidden={tab !== 'blueprint'}>
+                {tab === 'blueprint' && <BlueprintPanel file={blueprint} setFile={setBlueprint} rotation={rotation} signals={signals} sound={sound} command={viewerCommand} />}
+              </div>
+              <div id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" hidden={tab !== 'memory'}>
+                {tab === 'memory' && <MemoryPanel connected={connected} ready={memoryModel} facts={facts}
+                  status={vault} error={memoryError} result={memoryResult} send={send} />}
+              </div>
+              <div id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp" hidden={tab !== 'mcp'}>
+                {tab === 'mcp' && <McpExtensions state={mcp} connected={connected} send={send} />}
+              </div>
+              <div id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden={tab !== 'voice'}>
+                {tab === 'voice' && <VoiceSettings settings={voiceSettings} voice={voice} send={send} sample={voiceSample} identity={identity} studio={studio} />}
+              </div>
+              <div id="panel-forge" role="tabpanel" aria-labelledby="tab-forge" hidden={tab !== 'forge'}>
+                {tab === 'forge' && <ForgePanel forge={forge} evolve={evolve} notice={forgeNotice} connected={connected} desktop={DESKTOP} send={send}
+                  route={forgeRoute} befehle={befehle} befehlResult={befehlResult} studio={studio} baumeister={baumeister} lernen={lernen} fehler={fehler} />}
+              </div>
+            </div>
+  </>
+  const dialoge = <>
+      <CommandSearch open={searchOpen} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => input.current?.focus()) }}
+        onPick={entry => navigate.current?.({ tab: entry.tab, section: entry.section })} name={identity?.name || 'Solaris'}
+        onAsk={text => { setDraft(text); requestAnimationFrame(() => input.current?.focus()) }}
+        onWish={text => { send('wunsch_add', { text: text.length >= 6 ? text : 'Neue Funktion: ' + text }); setStudioNotice({ text: 'Auf die Wunschliste gesetzt. Unter System › Forge „Jetzt vorbereiten“ – Solaris baut und testet es, du gibst es frei.' }) }} />
+      {(studio?.settings?.oberflaeche ?? 'zentrale') !== 'zentrale' && <BootSequence connected={connected} ready={showAppearance} name={identity.name} reactorDesign={activeReactorDesign}
+        palette={palette} displayRef={setBootDisplay} painted={bootPainted} />}
+      {DESKTOP && voiceSettings && diagnostics && !['checking'].includes(diagnostics.phase) && (!voiceSettings.setup_completed || reopenSetup) && <VoiceOnboarding identity={identity} audioRoute={audioRoute} settings={voiceSettings}
+        calibration={calibration} sample={voiceSample} voice={voice} voiceError={voiceError} send={send} rotation={rotation} signals={signals}
+        sound={sound} reactorDesign={activeReactorDesign} />}
+      {connected && identity.loaded && (namePicker || !identity.chosen) && <NamePicker identity={identity} send={send} first={!identity.chosen} onClose={() => setNamePicker(false)}
+        person={currentPerson?.anrede || currentPerson?.name || ''} reactorDesign={reactorDesign}
+        onSaveReactor={saveReactorDesign} onPreview={setDesignPreview} />}
+      {avatarDialog && <AvatarDialog identity={identity} palette={palette} onClose={() => setAvatarDialog(false)}
+        onSave={values => {
+          const sent = send('identity_set', values)
+          if (sent) setAvatarDialog(false)
+          return sent
+        }} />}
+      {reactorPicker && <ReactorDesignPicker value={reactorDesign} color={configuredColor} customColor={identity.akzentfarbe} onSave={saveReactorDesign} onClose={() => setReactorPicker(false)} />}
+      {shutdown && <ShutdownConfirm status={shutdown} send={shutdownSend} rotation={rotation} signals={signals}
+        sound={sound} reactorDesign={activeReactorDesign}
+        avatar={avatar.avatar_groesse !== 'aus' && <AssistantAvatar {...avatarProps} placement="ecke" />} />}
+      {approval && <Approval key={approval.id} request={approval} decide={decide} voicePhase={approvalVoice}
+        autonomousControl={autonomous && approval.label.startsWith('Autonomous Task · ') ? controlAutonomous : undefined} />}
+  </>
+  // Neue Zentrale als Startseite; alle anderen Bereiche öffnen vorerst die klassische Ansicht.
+  const oberflaeche = studio?.settings?.oberflaeche ?? 'zentrale'
+  const fensterProps = { desktop: DESKTOP, windowAction, startWindowDrag, resizeEdges: <ResizeEdges /> }
+  // Grundfarbe der neuen Oberfläche: selbst gewählte Designfarbe (System › Aussehen), sonst kräftiges Cyan – nie grau
+  const zjAkzent = farbig(identity.akzentfarbe) ? identity.akzentfarbe : '#36d6ff'
+  if (oberflaeche === 'zentrale' && tab !== 'hud') {
+    const bereiche = AREAS.filter(([id]) => id !== 'start').map(([id, label]) =>
+      ({ id, label, eintraege: MENU_ENTRIES.filter(entry => entry.area === id) }))
+    return <Seite name={identity.name} logo={<AssistantLogo id={identity.logo} name={identity.name} color={accent} size={38} />}
+      akzent={zjAkzent} bereiche={bereiche} aktuell={currentEntry} onOeffnen={openEntry} onZentrale={() => openTab('hud')}
+      inhalt={modulInhalt} breit={tab === 'ablaeufe' || tab === 'welt'} notice={studioNotice} notHalt={notHalt} version={wz?.update?.aktuell} {...fensterProps}
+      dialoge={<>{dialoge}<NoticeOverlay notices={agenda?.notices} send={send} /></>} />
+  }
+  if (oberflaeche === 'zentrale' && tab === 'hud') {
+    const kernAnsicht = studio?.settings?.kern_ansicht ?? 'auge'
+    return <Zentrale auge={kernAnsicht === 'auge' ? reactor : null} kernAnsicht={kernAnsicht}
+      onKernAnsicht={wert => send('studio_settings', { settings: { ...studio?.settings, kern_ansicht: wert } })} avatar={avatar.avatar_groesse !== 'aus' ? <AssistantAvatar {...avatarProps} placement="kopf" /> : null} name={identity.name} logo={<AssistantLogo id={identity.logo} name={identity.name} color={accent} size={26} />} akzent={zjAkzent} connected={connected} canChat={canChat} modelText={modelText[model] ?? ''}
+      lokal={!brain?.active || brain.active === 'ollama'} messages={messages} reply={reply} busy={busy} approval={approval}
+      userLabel={userLabel} draft={draft} setDraft={setDraft} submit={submit} voice={voice} level={level} sendVoice={sendVoice}
+      metrics={metrics} facts={facts} notHalt={notHalt} schlaf={sleepMode} diktat={diktat} notice={studioNotice} send={send}
+      onNavigate={ziel => navigate.current?.(ziel)} onSuche={() => setSearchOpen(true)}
+      onFarbe={() => navigate.current?.({ tab: 'settings', section: 'appearance' })}
+      onKlassisch={() => send('studio_settings', { settings: { ...studio?.settings, oberflaeche: 'klassisch' } })}
+      onNotHalt={() => send('nothalt', { aktiv: !notHalt })} desktop={DESKTOP} windowAction={windowAction}
+      startWindowDrag={startWindowDrag} resizeEdges={<ResizeEdges />}
+      dialoge={<>{dialoge}<NoticeOverlay notices={agenda?.notices} send={send} /></>} />
+  }
   return (
     <main ref={workspace} className="shell flight-deck"
       style={{ '--dialog-font': studio?.settings?.font ?? 1, '--voice-accent': voiceAccent, '--voice-highlight': voiceHighlight }}
@@ -1528,6 +1785,11 @@ function App() {
         <div className="window-title" onDoubleClick={DESKTOP ? () => windowAction('maximize') : undefined}>
           <div className="flight-brand"><AssistantLogo id={identity.logo} name={identity.name} color={accent} /><span>{identity.chosen ? identity.name.toUpperCase().split('').join('.') + '.' : 'ASSISTENT'}</span></div>
         </div>
+        {notHalt && <span className="nothalt-banner" role="status">⛔ Not-Halt aktiv · Automatik pausiert</span>}
+        {diktat && <span className="diktat-anzeige" role="status" data-phase={diktat.phase} data-error={diktat.error || undefined}
+          title={diktat.text || undefined}>
+          {{ aufnahme: '🎙 Diktat – sprich jetzt …', erkennen: '✎ Diktat wird erkannt …', fertig: diktat.error ? '⚠ ' + diktat.text : '✓ Diktat: ' + diktat.text,
+            leer: diktat.text || 'Diktat: nichts aufgenommen', fehler: '⚠ ' + diktat.text }[diktat.phase] ?? ''}</span>}
         <span className="workspace-status" role="status"><i data-connected={connected} aria-hidden="true" />{connected ? 'Lokal verbunden' : 'Verbindung wird aufgebaut'}</span>
       {diagnostics && ['checking', 'repairing', 'attention'].includes(diagnostics.phase) && <button type="button" className="startup-chip secondary"
         data-phase={diagnostics.phase} onClick={() => navigate.current?.({ tab: 'studio', section: 'startdiagnose' })}>
@@ -1558,6 +1820,13 @@ function App() {
         <div className="header-controls">
           <button type="button" className="secondary v2-menu-button" aria-expanded={menuOpen} aria-controls="v2-menu"
             onClick={() => setMenuOpen(value => !value)} title="Alle Bereiche anzeigen">{menuOpen ? '✕ Menü' : '☰ Menü'}</button>
+          {(studio?.settings?.oberflaeche ?? 'zentrale') !== 'zentrale' && <button type="button" className="secondary" disabled={!connected}
+            onClick={() => { send('studio_settings', { settings: { ...studio?.settings, oberflaeche: 'zentrale' } }); openTab('hud') }}
+            title="Neue Zentrale als Startseite verwenden">◎ Zentrale</button>}
+          <button type="button" className="secondary nothalt-button" data-aktiv={notHalt || undefined} disabled={!connected}
+            onClick={() => send('nothalt', { aktiv: !notHalt })}
+            title={!connected ? 'Keine Verbindung zu Solaris – Not-Halt gerade nicht möglich' : notHalt ? 'Automatik wieder freigeben (auch per Sprache: „Not-Halt aufheben“)' : 'Alles Automatische sofort anhalten (auch per Sprache: „Not-Halt“ oder „Alles stopp“)'}>
+            {notHalt ? '▶ Not-Halt aufheben' : '⛔ Not-Halt'}</button>
           <button type="button" className="secondary brain-header" onClick={() => { setSettingsSection('model'); openTab('settings') }}>{{ ollama: 'OLLAMA LOCAL', gemini: 'GEMINI FREE', groq: 'GROQ SPEED', openrouter: 'OPENROUTER FREE' }[brain?.active] ?? 'OLLAMA LOCAL'}</button>
           <AudioRoute state={audioRoute} send={send} />
           <VoiceControls voice={voice} speaker={speaker} connected={connected} ready={canChat || Boolean(brain?.available.length)}
@@ -1635,122 +1904,7 @@ function App() {
             <button type="button" className="secondary v2-close" onClick={() => openTab('hud')}
               title="Diesen Bereich schließen und zurück zum Auge">✕ Schließen</button>
           </div>}
-            <div className="module-right">
-              <div id="panel-vision" role="tabpanel" aria-labelledby="tab-vision" hidden={tab !== 'vision'}>
-                {tab === 'vision' && optical}
-              </div>
-              <div id="panel-studio" role="tabpanel" aria-labelledby={'tab-' + tab} hidden={!STUDIO_GROUPS[tab]}>
-                {STUDIO_GROUPS[tab] && <StudioPanel section={studioSection} studio={studio} send={send} busy={busy}
-                  notice={studioNotice} notify={setStudioNotice} active={studioActive} draft={studioDraft} query={studioQuery} translation={translation} mission={mission} imageBusy={imageBusy} camera={camera} onOpened={() => {}} wz={wz} />}
-                {tab === 'syscore' && studioSection === 'startdiagnose' && startReport}
-              </div>
-              <div id="panel-work" role="tabpanel" aria-labelledby="tab-work" hidden={tab !== 'work'}>
-                <WorkspacePanel section={workSection} library={library} connected={connected} messages={messages} useDraft={useDraft} />
-              </div>
-              <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden={tab !== 'settings'}>
-                <section className="panel" aria-label={SETTINGS_SECTIONS[settingsSection]}>
-                  <div className="panel-caption"><h2>{SETTINGS_SECTIONS[settingsSection]}</h2></div>
-                  <div className="module-body settings-group">
-                    {settingsSection === 'model' && <BrainControls brain={brain} connected={connected} busy={busy}
-                      localStatus={modelText[model]} models={localModels} onSelect={mode => send('brain_select', { mode })} />}
-                    {settingsSection === 'audio' && <>
-                        <AudioSettings state={audioRoute} send={send} />
-                      <div className="hud-switches">
-                        <VoiceProfile settings={voiceSettings} send={send} />
-                        <Readout settings={voiceSettings} send={send} />
-                        <button type="button" className="secondary" disabled={!voiceSettings || voice.muted}
-                          onClick={() => send('voice_preview', { profile: voiceSettings.profile })}>Aktive Stimme anhören</button>
-                        {DESKTOP && <button type="button" className="secondary" disabled={!voiceSettings}
-                          onClick={() => setReopenSetup(true)}>Sprache einrichten</button>}
-                        <button type="button" className="secondary" onClick={() => openTab('voice')}>Stimmprobe & Voice-Lock</button>
-                      </div>
-                    </>}
-                    {settingsSection === 'update' && <UpdatePanel wz={wz} send={send} />}
-                    {settingsSection === 'appearance' && <>
-                      <AppearanceColor key={identity.akzentfarbe ?? accent} selected={identity.akzentfarbe} color={accent}
-                        disabled={!connected || !identity.loaded || !identity.chosen} onSelect={color => {
-                          if (send('identity_set', { akzentfarbe: color })) {
-                            setIdentity(current => ({ ...current, akzentfarbe: color }))
-                          }
-                        }} />
-                      <button type="button" className="secondary" disabled={!connected || !identity.loaded}
-                        onClick={() => setAvatarDialog(true)}>Gesicht ändern …</button>
-                      <button type="button" className="secondary" onClick={() => setReactorPicker(true)}>Hologramm-Design …</button>
-                      {DESKTOP && <div className="hud-switches">
-                        <ScreenPicker screens={screens} onMove={moveScreen} />
-                        <button type="button" className="secondary" onClick={openNamePicker}>Name des Assistenten ändern …</button>
-                        {autoZoom && <button type="button" className="secondary" role="switch" aria-checked={autoZoom.enabled}
-                          title="Auf Bildschirmen mit höherer Auflösung (z. B. 4K-Fernseher) vergrößert JARVIS sich automatisch, damit er gleich groß wirkt."
-                          onClick={async () => setAutoZoom(await window.pywebview?.api?.autozoom?.(!autoZoom.enabled))}>
-                          <span className={'led ' + (autoZoom.enabled ? 'online' : '')} aria-hidden="true" />
-                          Größe an Bildschirm anpassen{autoZoom.enabled && autoZoom.zoom > 1.01 ? ` (gerade ${Math.round(autoZoom.zoom * 100)} %)` : ''}
-                        </button>}
-                        <p className="hand-status">Du kannst auch sagen: „Jarvis, wechsel auf den Fernseher“, „… auf den linken Bildschirm“, „… auf Monitor 2“
-                          oder fragen „Auf welchem Bildschirm bist du?“</p>
-                      </div>}
-                      <div className="hud-switches">
-                        {DESKTOP && <label className="voice-profile"><span>Größe der Oberfläche</span>
-                          <select value={String(uiScale?.scale ?? 1.25)} disabled={!uiScale || uiScale.restart}
-                            onChange={event => send('ui_scale_set', { scale: Number(event.target.value) })}>
-                            {[[1, '100 %'], [1.15, '115 %'], [1.25, '125 % (Standard)'], [1.4, '140 %'], [1.6, '160 %'], [1.8, '180 %']].map(([value, label]) =>
-                              <option key={value} value={String(value)}>{label}</option>)}
-                          </select>
-                        </label>}
-                        {uiScale?.restart && <p className="hand-status" role="status">JARVIS startet neu, um die neue Größe zu übernehmen …</p>}
-                        <button type="button" className="secondary" role="switch" aria-checked={Boolean(curiosity?.enabled)} disabled={!curiosity}
-                          title="Lernt im Ruhemodus selbstständig aus öffentlichen Quellen und speichert belegte Erkenntnisse im Gedächtnis."
-                          onClick={() => send('curiosity_set', { active: !curiosity?.enabled })}>
-                          <span className={'led ' + (curiosity?.enabled ? 'online' : '')} aria-hidden="true" />Selbstständig lernen (Ruhemodus)
-                        </button>
-                        {curiosity?.enabled && <p className="hand-status" role="status">
-                          {curiosity.learning ? `Lernt gerade${curiosity.topic ? ': ' + curiosity.topic : ' …'}` : `Heute gelernt: ${curiosity.today} / ${curiosity.limit}`}
-                          {!curiosity.learning && curiosity.recent?.[0] && ` · zuletzt: ${curiosity.recent[0].topic}`}
-                        </p>}
-                        <button type="button" className="secondary" role="switch" aria-checked={hudAudio} data-hud-audio onClick={toggleHudAudio}>
-                          <span className={'led ' + (hudAudio ? 'online' : '')} aria-hidden="true" />HUD Audio
-                        </button>
-                        <button type="button" className="secondary" role="switch" aria-checked={['loading', 'on'].includes(hand.state)} onClick={hand.toggle}>
-                          <span className={'led ' + (hand.state === 'on' ? 'online' : '')} aria-hidden="true" />Hand-Tracking (Webcam)
-                        </button>
-                      </div>
-                      {hand.message && <p className="hand-status" role="status">{hand.message}
-                        {hand.state === 'on' && ' Pinch-Ziehen · Wischen · Handfläche halten'}</p>}
-                        <div className="hud-switches">
-                          <button type="button" className="secondary" onClick={() => openTab('mcp')}>MCP-Erweiterungen</button>
-                          <button type="button" className="secondary" onClick={() => openTab('memory')}>Gedächtnis & Dokumente</button>
-                          <button type="button" className="secondary" onClick={() => openTab('routines')}>Routinen verwalten</button>
-                        </div>
-                    </>}
-                  </div>
-                </section>
-              </div>
-              <div id="panel-routines" role="tabpanel" aria-labelledby="tab-routines" hidden={tab !== 'routines'}>
-                <EverydayWidgets state={agenda} player={player} volume={volume} connected={connected} busy={busy}
-                  error={assistantError} send={send} />
-                <section className="panel activity">
-                  <div className="panel-caption"><h2>Befehls-Historie</h2>{tools.length > 0 && <span className="bracket">{tools.length}</span>}</div>
-                  {tools.length ? <ol>{tools.map(tool => <li key={tool.id}><span>{tool.label}</span><strong className={tool.status}>{LABELS[tool.status]}</strong></li>)}</ol> : <p className="empty-activity">Tool-Aktionen erscheinen hier.</p>}
-                  {(messages.length > 0 || tools.length > 0) && <button type="button" className="text-button clear" disabled={busy} onClick={() => { setMessages([]); setTools([]); setScreenshot(null); socket.current?.close() }}>Verlauf leeren</button>}
-                </section>
-              </div>
-              <div id="panel-blueprint" role="tabpanel" aria-labelledby="tab-blueprint" hidden={tab !== 'blueprint'}>
-                {tab === 'blueprint' && <BlueprintPanel file={blueprint} setFile={setBlueprint} rotation={rotation} signals={signals} sound={sound} command={viewerCommand} />}
-              </div>
-              <div id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" hidden={tab !== 'memory'}>
-                {tab === 'memory' && <MemoryPanel connected={connected} ready={memoryModel} facts={facts}
-                  status={vault} error={memoryError} result={memoryResult} send={send} />}
-              </div>
-              <div id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp" hidden={tab !== 'mcp'}>
-                {tab === 'mcp' && <McpExtensions state={mcp} connected={connected} send={send} />}
-              </div>
-              <div id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden={tab !== 'voice'}>
-                {tab === 'voice' && <VoiceSettings settings={voiceSettings} voice={voice} send={send} sample={voiceSample} identity={identity} />}
-              </div>
-              <div id="panel-forge" role="tabpanel" aria-labelledby="tab-forge" hidden={tab !== 'forge'}>
-                {tab === 'forge' && <ForgePanel forge={forge} evolve={evolve} notice={forgeNotice} connected={connected} desktop={DESKTOP} send={send}
-                  route={forgeRoute} befehle={befehle} befehlResult={befehlResult} studio={studio} baumeister={baumeister} lernen={lernen} fehler={fehler} />}
-              </div>
-            </div>
+            {modulInhalt}
         </div>
       </section>
 
@@ -1880,10 +2034,10 @@ function App() {
         {studio && DESKTOP && <label className="v1-pick" title="Darf JARVIS selbst gebaute Änderungen ohne Nachfrage einbauen?">
           <span>Freigabe</span>
           <select value={studio.settings?.freigabe ?? 'faehigkeiten'} disabled={!connected}
-            onChange={event => send('studio_settings', { settings: { ...studio.settings, freigabe: event.target.value } })}>
+            onChange={event => { send('studio_settings', { settings: { ...studio.settings, freigabe: event.target.value } }); setTimeout(() => send('wz_sicherheit', {}), 300) }}>
             <option value="fragen">Immer fragen</option>
-            <option value="faehigkeiten">Kleine Fähigkeiten automatisch</option>
-            <option value="alles">Alles automatisch</option>
+            <option value="faehigkeiten">Nach Risikostufen</option>
+            <option value="alles">Alles automatisch (außer PC aus)</option>
           </select>
         </label>}
         <StudioStatus studio={studioActive ? studio : null} onOpen={() => { openTab('studio'); setStudioSection('modes') }} />
@@ -1916,30 +2070,7 @@ function App() {
             </div>
           </section>
         </div>}
-      <CommandSearch open={searchOpen} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => input.current?.focus()) }}
-        onPick={entry => navigate.current?.({ tab: entry.tab, section: entry.section })} name={identity?.name || 'Solaris'}
-        onAsk={text => { setDraft(text); requestAnimationFrame(() => input.current?.focus()) }}
-        onWish={text => { send('wunsch_add', { text: text.length >= 6 ? text : 'Neue Funktion: ' + text }); setStudioNotice({ text: 'Auf die Wunschliste gesetzt. Unter System › Forge „Jetzt vorbereiten“ – Solaris baut und testet es, du gibst es frei.' }) }} />
-      <BootSequence connected={connected} ready={showAppearance} name={identity.name} reactorDesign={activeReactorDesign}
-        palette={palette} displayRef={setBootDisplay} painted={bootPainted} />
-      {DESKTOP && voiceSettings && diagnostics && !['checking'].includes(diagnostics.phase) && (!voiceSettings.setup_completed || reopenSetup) && <VoiceOnboarding identity={identity} audioRoute={audioRoute} settings={voiceSettings}
-        calibration={calibration} sample={voiceSample} voice={voice} voiceError={voiceError} send={send} rotation={rotation} signals={signals}
-        sound={sound} reactorDesign={activeReactorDesign} />}
-      {connected && identity.loaded && (namePicker || !identity.chosen) && <NamePicker identity={identity} send={send} first={!identity.chosen} onClose={() => setNamePicker(false)}
-        person={currentPerson?.anrede || currentPerson?.name || ''} reactorDesign={reactorDesign}
-        onSaveReactor={saveReactorDesign} onPreview={setDesignPreview} />}
-      {avatarDialog && <AvatarDialog identity={identity} palette={palette} onClose={() => setAvatarDialog(false)}
-        onSave={values => {
-          const sent = send('identity_set', values)
-          if (sent) setAvatarDialog(false)
-          return sent
-        }} />}
-      {reactorPicker && <ReactorDesignPicker value={reactorDesign} color={configuredColor} customColor={identity.akzentfarbe} onSave={saveReactorDesign} onClose={() => setReactorPicker(false)} />}
-      {shutdown && <ShutdownConfirm status={shutdown} send={shutdownSend} rotation={rotation} signals={signals}
-        sound={sound} reactorDesign={activeReactorDesign}
-        avatar={avatar.avatar_groesse !== 'aus' && <AssistantAvatar {...avatarProps} placement="ecke" />} />}
-      {approval && <Approval key={approval.id} request={approval} decide={decide} voicePhase={approvalVoice}
-        autonomousControl={autonomous && approval.label.startsWith('Autonomous Task · ') ? controlAutonomous : undefined} />}
+      {dialoge}
     </main>
   )
 }

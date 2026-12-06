@@ -63,6 +63,19 @@ class TelegramBridge:
         self.remote_screenshot = remote_screenshot
         self.polling = None
         self.active = None
+        self.bot = None  # gesetzt, solange die Verbindung steht (für Nachrichten aus dem Studio)
+
+    @property
+    def bereit(self):
+        return self.bot is not None
+
+    async def senden(self, text):
+        """Nachricht an den eigenen, freigegebenen Telegram-Nutzer senden (nur an ihn, an niemanden sonst)."""
+        if self.bot is None:
+            raise RuntimeError("Telegram ist gerade nicht verbunden.")
+        text = str(text or "").strip()[:4000]
+        if text:
+            await self.bot.send_message(chat_id=self.user_id, text=text)
 
     @classmethod
     def from_env(cls, env, **kwargs):
@@ -110,8 +123,10 @@ class TelegramBridge:
                             await app.start()
                             await app.updater.start_polling(allowed_updates=["message"], drop_pending_updates=True,
                                                             bootstrap_retries=0, error_callback=self.poll_error)
+                            self.bot = app.bot
                             await asyncio.Future()
                         finally:
+                            self.bot = None
                             if app.updater.running:
                                 await app.updater.stop()
                             if app.running:

@@ -24,9 +24,11 @@ SETTINGS_DEFAULT = {"length": "normal", "depth": 3, "font": 1.0, "creativity": N
                     "style": "adaptiv", "humor": True, "rough": False, "flirt": False, "freigabe": "faehigkeiten",
                     "baumeister": "lokal", "baumeister_hinweis": "offen",
                     "antwort_abo": None, "lernbuch": True, "vorbauen": False, "vorbauen_limit": 2,
-                    "fehler_auto": True, "fehler_schwelle": 10}
+                    "fehler_auto": True, "fehler_schwelle": 10, "diktat_taste": "rstrg", "oberflaeche": "zentrale", "kern_ansicht": "auge"}
 # Freigabe-Modus für Selbst-Bauen: immer fragen, kleine Fähigkeiten automatisch, alles automatisch.
 FREIGABE = ("fragen", "faehigkeiten", "alles")
+# Taste fürs Diktieren (siehe voice/diktat.py)
+DIKTAT_TASTEN = ("rstrg", "pause", "rollen", "f9", "f10", "strg_win", "aus")
 LENGTHS = {
     "kurz": ("Antworte sehr knapp in höchstens zwei bis drei Sätzen.", 400),
     "normal": ("", None),
@@ -51,6 +53,12 @@ def clean_settings(data):
             result["style"] = data["style"]
         if data.get("freigabe") in FREIGABE:
             result["freigabe"] = data["freigabe"]
+        if data.get("kern_ansicht") in ("auge", "kern"):
+            result["kern_ansicht"] = data["kern_ansicht"]
+        if data.get("oberflaeche") in ("zentrale", "klassisch"):
+            result["oberflaeche"] = data["oberflaeche"]
+        if data.get("diktat_taste") in DIKTAT_TASTEN:
+            result["diktat_taste"] = data["diktat_taste"]
         if data.get("baumeister") in ("lokal", "claude", "codex"):
             result["baumeister"] = data["baumeister"]
         if data.get("baumeister_hinweis") in ("offen", "nie"):
@@ -95,6 +103,7 @@ SECRETS = {
     "ANTHROPIC_CHAT_MODEL": "Claude-Modellname, z. B. claude-sonnet-4-5",
     "WOLFRAM_APP_ID": "Wolfram Alpha – App-ID",
     "CALENDAR_ICS_URLS": "Online-Kalender – private iCal-Adressen (z. B. Google-Kalender), mit Leerzeichen getrennt",
+    "GOOGLE_MAPS_EMBED_KEY": "Google Street View in der Welt-Karte – eigener Schlüssel für die Maps Embed API (kostenlos)",
 }
 CONFIRMS = {"GEMINI_API_KEY": "GEMINI_FREE_TIER_CONFIRMED", "GROQ_API_KEY": "GROQ_FREE_TIER_CONFIRMED"}
 
