@@ -407,7 +407,7 @@ const SEARCH_WORDS = {
   'studio:transkript': 'transkribieren abschreiben audio video text', 'studio:kalender': 'kalender termine notizen tag', 'studio:agenten': 'agenten baukasten agent workflow',
   'studio:apis': 'api befehle schnittstelle webhook', 'studio:dienste': 'google gmail drive youtube x twitter facebook bitbucket tuya video sftp dienste konten',
   'studio:bedeutung': 'bedeutung semantisch suche embeddings', 'studio:profile': 'profile profil umschalten', 'studio:ordner': 'ordner gespräche sortieren',
-  'studio:startdiagnose': 'startdiagnose diagnose start reparatur repariert fehler prüfen hinweise rückgängig undo', 'studio:sprachbefehle': 'sprachbefehle befehle hilfe was kann ich sagen sprechen stimme kommandos liste beispiele pc steuern', 'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:uebersicht': 'übersicht status was ist aktiv aktiv eingerichtet verbunden ampel alles testen läuft funktioniert', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen',
+  'studio:sicherung': 'sicherung backup wiederherstellen export', 'studio:sprache': 'sprache oberfläche english übersetzung menü', 'settings:update': 'update updates aktualisieren aktualisierung version neue version github herunterladen rückgängig', 'studio:uebersicht': 'übersicht status was ist aktiv aktiv eingerichtet verbunden ampel alles testen läuft funktioniert', 'studio:smarthome': 'smart home smarthome licht lampe lampen leuchte steckdose schalter hue philips ikea dirigera tradfri shelly tasmota wiz kasa tapo tp-link fritz dect govee tuya smart life home assistant szene szenen raum räume dimmen farbe helligkeit', 'studio:papierkorb': 'papierkorb gelöscht wiederherstellen rückgängig zurückholen', 'studio:startdiagnose': 'startdiagnose diagnose start reparatur repariert fehler prüfen hinweise rückgängig undo', 'studio:sprachbefehle': 'sprachbefehle befehle hilfe was kann ich sagen sprechen stimme kommandos liste beispiele pc steuern',
   'settings:appearance': 'farbe farbauswahl akzentfarbe hologramm kern reaktor avatar gesicht aussehen auge design größe skalierung oberfläche hand tracking lernen bildschirm monitor fernseher auflösung zoom', 'work:notes': 'notiz', 'work:templates': 'prompt vorlage', 'work:history': 'verlauf',
 }
 const STUDIO_GROUPS = {
@@ -891,6 +891,14 @@ function App() {
   const [fullLog, setFullLog] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const railCompact = false  // schmale Leiste gibt es nicht mehr
+  // Solaris 2: Menü ist eine einblendbare Leiste, das Auge bleibt der Mittelpunkt
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = event => { if (event.key === 'Escape') setMenuOpen(false) }
+    addEventListener('keydown', close)
+    return () => removeEventListener('keydown', close)
+  }, [menuOpen])
   useInAppTooltips()
   useEffect(() => {
     try { localStorage.removeItem('jarvis-rail-compact') } catch { /* Speicher nicht verfügbar */ }
@@ -1548,6 +1556,8 @@ function App() {
         <LocalClock />
         <div className="cockpit-header-tools">
         <div className="header-controls">
+          <button type="button" className="secondary v2-menu-button" aria-expanded={menuOpen} aria-controls="v2-menu"
+            onClick={() => setMenuOpen(value => !value)} title="Alle Bereiche anzeigen">{menuOpen ? '✕ Menü' : '☰ Menü'}</button>
           <button type="button" className="secondary brain-header" onClick={() => { setSettingsSection('model'); openTab('settings') }}>{{ ollama: 'OLLAMA LOCAL', gemini: 'GEMINI FREE', groq: 'GROQ SPEED', openrouter: 'OPENROUTER FREE' }[brain?.active] ?? 'OLLAMA LOCAL'}</button>
           <AudioRoute state={audioRoute} send={send} />
           <VoiceControls voice={voice} speaker={speaker} connected={connected} ready={canChat || Boolean(brain?.available.length)}
@@ -1560,7 +1570,9 @@ function App() {
         </div>
       </header>
 
-      <nav className="v1-rail" aria-label="JARVIS Bereiche">
+      {menuOpen && <div className="v2-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
+      <nav className="v1-rail" id="v2-menu" aria-label="JARVIS Bereiche" data-open={menuOpen || undefined}
+        onClick={event => { if (event.target.closest?.('.v1-sub, .v1-favorite, [role=tab]')) setMenuOpen(false) }}>
         <div className="v1-rail-head">
           <div className="visor-voice-pod">
             {avatar.avatar_groesse === 'klein_ecke' && <AssistantAvatar {...avatarProps} placement="ecke" />}
@@ -1620,6 +1632,8 @@ function App() {
               title={favorites.includes(currentEntry.key) ? 'Aus den Favoriten entfernen' : 'Als Favorit links unter Start anheften'}
               onClick={() => toggleFavorite(currentEntry.key)}>
               {favorites.includes(currentEntry.key) ? '★ Angeheftet' : '☆ Anheften'}</button>
+            <button type="button" className="secondary v2-close" onClick={() => openTab('hud')}
+              title="Diesen Bereich schließen und zurück zum Auge">✕ Schließen</button>
           </div>}
             <div className="module-right">
               <div id="panel-vision" role="tabpanel" aria-labelledby="tab-vision" hidden={tab !== 'vision'}>

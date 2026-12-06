@@ -727,6 +727,44 @@
 .solaris-tip.on { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .solaris-tip { transition: none; } }
 
+/* ===== Solaris 2: Auge als Mittelpunkt, Menü als einblendbare Leiste ===== */
+.flight-deck .workspace-main.v1-grid,
+.flight-deck .workspace-main.v1-grid:not([data-rail=compact]) { --rail-w: 0px; column-gap: 0; }
+.flight-deck .workspace-main.v1-grid > .v1-center { margin-right: clamp(.5rem, .9vw, .95rem); }
+.flight-deck .workspace-main.v1-grid .v1-rail {
+  position: fixed; left: 0; top: 45px; bottom: 0; z-index: 900;
+  width: min(290px, 86vw);
+  transform: translateX(-105%); visibility: hidden;
+  transition: transform .22s ease, visibility 0s linear .22s;
+  box-shadow: 8px 0 30px #000b;
+  background: linear-gradient(160deg, #061a2bf7, #030d17fa 60%, #071826f7);
+}
+.flight-deck .workspace-main.v1-grid .v1-rail[data-open] { transform: none; visibility: visible; transition: transform .22s ease; }
+.v2-backdrop { position: fixed; inset: 45px 0 0 0; z-index: 899; background: #00060cb3; backdrop-filter: blur(2px); }
+.flight-deck .v2-menu-button { font-weight: 700; letter-spacing: .04em; }
+.flight-deck .v2-menu-button[aria-expanded=true] { border-color: #e0a640; color: #ffd38a; }
+.flight-deck .workspace-main.v1-grid .v1-submenu .v2-close { border-color: #e0a64099; color: #ffd38a; }
+@media (prefers-reduced-motion: reduce) { .flight-deck .workspace-main.v1-grid .v1-rail { transition: none; } }
+/* In der Leiste immer volle Namen, auch bei kleinen Fenstern */
+@media (max-width: 860px) {
+  .flight-deck .workspace-main.v1-grid .v1-rail .hud-tabs button span,
+  .flight-deck .workspace-main.v1-grid .v1-rail .visor-voice-scope { display: revert; }
+  .flight-deck .workspace-main.v1-grid .v1-rail .v1-subs { display: grid; }
+  .flight-deck .workspace-main.v1-grid .v1-rail :is(.v1-fold, .v1-count) { display: inline-flex; }
+}
+
+/* Solaris 2: Knöpfe oben rechts sauber in einer Reihe, alle gleich hoch */
+.flight-deck .header-controls { align-items: flex-start; gap: .35rem; }
+.flight-deck .header-controls > .audio-route,
+.flight-deck .header-controls > .voice-panel { align-self: flex-start; margin: 0; }
+.flight-deck .header-controls .voice-panel .voice-buttons { align-items: center; gap: .35rem; margin: 0; }
+.flight-deck .header-controls :is(.secondary, summary) {
+  box-sizing: border-box; height: 34px; min-height: 34px; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  padding-block: 0; line-height: 1; white-space: nowrap;
+}
+.flight-deck .header-controls .header-settings { width: 34px; padding-inline: 0; }
+
 /* Sprachbefehle (System › Sprachbefehle) */
 .sprachbefehle .sprachbefehle-suche { width: 100%; max-width: 420px; margin: .2rem 0 .7rem; }
 .sprachbefehle .sprachbefehle-gruppen { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; }
