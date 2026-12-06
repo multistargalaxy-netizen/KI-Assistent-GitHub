@@ -26,7 +26,7 @@ export default function Zentrale({
   name, logo, auge, avatar, kernAnsicht, onKernAnsicht, akzent, schema = 'dunkel', connected, canChat, modelText, lokal,
   messages, reply, busy, approval, userLabel, draft, setDraft, submit,
   voice, level, sendVoice, metrics, facts, notHalt, schlaf, diktat, notice,
-  onNavigate, onSuche, onFarbe, onKlassisch, onNotHalt, desktop, windowAction, startWindowDrag, resizeEdges, dialoge, send,
+  onNavigate, onSuche, onFarbe, onNotHalt, desktop, windowAction, startWindowDrag, resizeEdges, dialoge, send, kopfZusatz,
 }) {
   const buehne = useRef(null)
   const verlauf = useRef(null)
@@ -76,6 +76,7 @@ export default function Zentrale({
       <div className="zj-luecke" />
       {avatar && <div className="zj-kopf-avatar" aria-hidden="true">{avatar}</div>}
       <div className="zj-kopf-knoepfe">
+        {kopfZusatz}
         <button type="button" className="zj-farbpunkt" onClick={onFarbe} title="Grundfarbe und Aussehen ändern" aria-label="Grundfarbe ändern" />
         <button type="button" className="zj-knopf zj-leer zj-klein" onClick={onSuche} title="Alles durchsuchen (Strg+K)"><Symbol name="suche" />Suchen</button>
         <button type="button" className="zj-knopf zj-gefahr zj-klein" onClick={onNotHalt} disabled={!connected}
@@ -93,9 +94,7 @@ export default function Zentrale({
         <Symbol name="chat" /><span>Chat</span></button>
       {SCHIENE.map(([symbol, titel, ziel]) => <button key={titel} type="button" onClick={() => onNavigate(ziel)} title={titel}>
         <Symbol name={symbol} /><span>{titel}</span></button>)}
-      <button type="button" className="zj-unten" onClick={onKlassisch} title="Klassische Solaris-Oberfläche mit allen Bereichen">
-        <Symbol name="klassisch" /><span>Klassisch</span></button>
-      <button type="button" onClick={() => onNavigate({ tab: 'settings', section: 'model' })} title="Einstellungen">
+      <button type="button" className="zj-unten" onClick={() => onNavigate({ tab: 'settings', section: 'model' })} title="Einstellungen">
         <Symbol name="einstellungen" /><span>Einstellungen</span></button>
     </nav>
 

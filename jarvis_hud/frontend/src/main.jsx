@@ -374,7 +374,7 @@ const DEEP_ROLES = ['Architekt', 'Executor', 'Reviewer']
 const TABS = ['hud', 'studio', 'work', 'wissen', 'memory', 'werkzeuge', 'vision', 'lab', 'blueprint', 'automatik', 'ablaeufe', 'welt', 'routines', 'verbindungen', 'mcp', 'syscore', 'forge', 'voice', 'settings']
 const NAVIGATION = {
   hud: ['Start', 'core'], studio: ['Gespräch', 'studio'], lab: ['Kreativ', 'lab'], syscore: ['System', 'syscore'], blueprint: ['3D-Ansicht', 'viewer'], memory: ['Erinnerungen', 'vault'],
-  routines: ['Routinen', 'routines'], mcp: ['Erweiterungen', 'mcp'],
+  routines: ['Alltag (Notizen & Timer)', 'routines'], mcp: ['Erweiterungen', 'mcp'],
   voice: ['Sicherheit & Stimmerkennung', 'voice'], forge: ['Selbst-Upgrade', 'forge'],
   vision: ['Bildschirm-Analyse', 'viewer'], work: ['Arbeitsplatz', 'work'], settings: ['Einstellungen', 'settings'],
   wissen: ['Wissen', 'wissen'], werkzeuge: ['Werkzeuge', 'werkzeuge'], automatik: ['Zuhause & Automatik', 'automatik'], verbindungen: ['Verbindungen', 'verbindungen'],
@@ -392,7 +392,7 @@ const AREAS = [
     ['werkzeuge', 'browser', 'Browser'], ['werkzeuge', 'kalender', 'Kalender'], ['werkzeuge', 'player', 'Player'], ['werkzeuge', 'transkript', 'Abschrift'],
     ['werkzeuge', 'canvas', 'HTML-Vorschau'], ['werkzeuge', 'camera', 'Kamera'], ['vision', null, 'Bildschirm-Analyse'], ['werkzeuge', 'tools', 'Werkzeugliste']]],
   ['kreativ', 'Kreativ', 'lab', [['lab', 'images', 'Bilder'], ['lab', 'draw', 'Zeichnen'], ['blueprint', null, '3D-Ansicht']]],
-  ['zuhause', 'Zuhause & Automatik', 'automatik', [['automatik', 'smarthome', 'Smart Home'], ['routines', null, 'Routinen'],
+  ['zuhause', 'Zuhause & Automatik', 'automatik', [['automatik', 'smarthome', 'Smart Home'], ['routines', null, 'Alltag (Notizen & Timer)'],
     ['automatik', 'schedule', 'Zeitplan'], ['automatik', 'shortcuts', 'Routinen'], ['automatik', 'agenten', 'Agenten'], ['automatik', 'mission', 'Missionen'], ['ablaeufe', null, 'Studio (Abläufe)']]],
   ['verbindungen', 'Verbindungen', 'verbindungen', [['verbindungen', 'uebersicht', 'Was ist aktiv?'], ['verbindungen', 'dienste', 'Online-Dienste'], ['verbindungen', 'apis', 'API-Befehle'],
     ['verbindungen', 'access', 'Zugänge'], ['mcp', null, 'Erweiterungen']]],
@@ -566,12 +566,11 @@ function operationModule(label = '') {
 
 function loadHistory() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE) || '{}')
+    localStorage.removeItem(STORAGE)
     return {
-      messages: Array.isArray(saved.messages) ? saved.messages.slice(-80) : [],
-      tools: Array.isArray(saved.tools) ? saved.tools.slice(0, 40).map(tool => ({
-        ...tool, status: tool.status === 'running' ? 'interrupted' : tool.status,
-      })) : [],
+      // Chat startet leer; die laufende Unterhaltung lädt Solaris selbst nach (nur solange es nicht neu gestartet wurde).
+      messages: [],
+      tools: [],
     }
   } catch {
     return { messages: [], tools: [] }
@@ -1727,7 +1726,7 @@ function App() {
         onPick={entry => navigate.current?.({ tab: entry.tab, section: entry.section })} name={identity?.name || 'Solaris'}
         onAsk={text => { setDraft(text); requestAnimationFrame(() => input.current?.focus()) }}
         onWish={text => { send('wunsch_add', { text: text.length >= 6 ? text : 'Neue Funktion: ' + text }); setStudioNotice({ text: 'Auf die Wunschliste gesetzt. Unter System › Forge „Jetzt vorbereiten“ – Solaris baut und testet es, du gibst es frei.' }) }} />
-      {(studio?.settings?.oberflaeche ?? 'zentrale') !== 'zentrale' && <BootSequence connected={connected} ready={showAppearance} name={identity.name} reactorDesign={activeReactorDesign}
+      {false && <BootSequence connected={connected} ready={showAppearance} name={identity.name} reactorDesign={activeReactorDesign}
         palette={palette} displayRef={setBootDisplay} painted={bootPainted} />}
       {DESKTOP && voiceSettings && diagnostics && !['checking'].includes(diagnostics.phase) && (!voiceSettings.setup_completed || reopenSetup) && <VoiceOnboarding identity={identity} audioRoute={audioRoute} settings={voiceSettings}
         calibration={calibration} sample={voiceSample} voice={voice} voiceError={voiceError} send={send} rotation={rotation} signals={signals}
@@ -1748,8 +1747,16 @@ function App() {
       {approval && <Approval key={approval.id} request={approval} decide={decide} voicePhase={approvalVoice}
         autonomousControl={autonomous && approval.label.startsWith('Autonomous Task · ') ? controlAutonomous : undefined} />}
   </>
-  // Neue Zentrale als Startseite; alle anderen Bereiche öffnen vorerst die klassische Ansicht.
-  const oberflaeche = studio?.settings?.oberflaeche ?? 'zentrale'
+  // Nur noch die neue Oberfläche (Zentrale + Seiten); die klassische Ansicht ist nicht mehr erreichbar.
+  const oberflaeche = 'zentrale'
+  // Was früher nur die klassische Kopfleiste hatte: Startdiagnose-Hinweis und Personenwahl
+  const kopfZusatz = <>
+    {diagnostics && ['checking', 'repairing', 'attention'].includes(diagnostics.phase) && <button type="button" className="zj-knopf zj-leer zj-klein zj-diagnose"
+      data-phase={diagnostics.phase} onClick={() => navigate.current?.({ tab: 'studio', section: 'startdiagnose' })}>
+      {{ checking: 'Startdiagnose läuft …', repairing: 'Analysiere Fehler …', attention: '⚠ Startdiagnose · Hinweise' }[diagnostics.phase]}</button>}
+    <PersonPicker people={voiceSettings?.people} person={identity.person} onPick={person => send('person_select', { person })} />
+  </>
+  const zjDialoge = <>{dialoge}<UpdateFenster wz={wz} send={send} /><NoticeOverlay notices={agenda?.notices} send={send} /></>
   const fensterProps = { desktop: DESKTOP, windowAction, startWindowDrag, resizeEdges: <ResizeEdges /> }
   // Grundfarbe der neuen Oberfläche: selbst gewählte Designfarbe (System › Aussehen), sonst kräftiges Cyan – nie grau
   const zjAkzent = farbig(identity.akzentfarbe) ? identity.akzentfarbe : '#36d6ff'
@@ -1759,7 +1766,7 @@ function App() {
     return <Seite name={identity.name} logo={<AssistantLogo id={identity.logo} name={identity.name} color={accent} size={38} />}
       akzent={zjAkzent} bereiche={bereiche} aktuell={currentEntry} onOeffnen={openEntry} onZentrale={() => openTab('hud')}
       inhalt={modulInhalt} breit={tab === 'ablaeufe' || tab === 'welt'} notice={studioNotice} notHalt={notHalt} version={wz?.update?.aktuell} {...fensterProps}
-      dialoge={<>{dialoge}<NoticeOverlay notices={agenda?.notices} send={send} /></>} />
+      kopfZusatz={kopfZusatz} dialoge={zjDialoge} />
   }
   if (oberflaeche === 'zentrale' && tab === 'hud') {
     const kernAnsicht = studio?.settings?.kern_ansicht ?? 'auge'
@@ -1770,10 +1777,9 @@ function App() {
       metrics={metrics} facts={facts} notHalt={notHalt} schlaf={sleepMode} diktat={diktat} notice={studioNotice} send={send}
       onNavigate={ziel => navigate.current?.(ziel)} onSuche={() => setSearchOpen(true)}
       onFarbe={() => navigate.current?.({ tab: 'settings', section: 'appearance' })}
-      onKlassisch={() => send('studio_settings', { settings: { ...studio?.settings, oberflaeche: 'klassisch' } })}
       onNotHalt={() => send('nothalt', { aktiv: !notHalt })} desktop={DESKTOP} windowAction={windowAction}
       startWindowDrag={startWindowDrag} resizeEdges={<ResizeEdges />}
-      dialoge={<>{dialoge}<NoticeOverlay notices={agenda?.notices} send={send} /></>} />
+      kopfZusatz={kopfZusatz} dialoge={zjDialoge} />
   }
   return (
     <main ref={workspace} className="shell flight-deck"

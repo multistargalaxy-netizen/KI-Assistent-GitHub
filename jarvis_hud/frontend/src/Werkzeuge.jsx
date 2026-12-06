@@ -428,7 +428,7 @@ function Dienste({ wz, send }) {
         <button type="button" className="studio-row-main" onClick={() => setOpen(open === service.id ? null : service.id)}>
           <strong>{service.bereit ? '🟢' : '⚪'} {service.name}</strong><span>{service.text} · {service.bereit ? 'Verbunden' : 'Optional – nicht verbunden'}</span></button>
         <div className="studio-row-tools">
-          {service.anmelden && <button type="button" className="text-button" disabled={!service.felder.every(field => field.gesetzt)} onClick={() => send('wz_google_anmelden', {})}>Bei Google anmelden</button>}
+          {service.anmelden && <button type="button" className="text-button" disabled={!service.felder.every(field => field.gesetzt)} title={service.felder.every(field => field.gesetzt) ? 'Google-Anmeldung im Browser öffnen' : 'Zuerst unter „Einrichten“ die Google-Zugangsdaten eintragen'} onClick={() => send('wz_google_anmelden', {})}>Bei Google anmelden</button>}
           {service.id !== 'sftp' && <button type="button" className="text-button" onClick={() => send('wz_dienst_testen', { id: service.id })}>Testen</button>}
           <button type="button" className="text-button" onClick={() => setOpen(open === service.id ? null : service.id)}>{open === service.id ? 'Schließen' : 'Einrichten'}</button>
         </div>

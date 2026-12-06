@@ -299,9 +299,8 @@ class Studio:
         state = self._read(self.state_path, {})
         self.mode = state.get("mode") if state.get("mode") in MODES else "chat"
         self.preset = state.get("preset") or "jarvis"
-        self.conversation = state.get("conversation")
-        if self.conversation and not self.conversations.exists(self.conversation):
-            self.conversation = None
+        # Nach jedem Neustart beginnt der Chat leer. Alte Unterhaltungen bleiben unter „Gespräche“ gespeichert.
+        self.conversation = None
         self.attachments = []
         # "menu": Modus/Preset gelten nur im PyGPT-Menü. "global": per Zuruf überall aktiv.
         self.scope = state.get("scope") if state.get("scope") in {"menu", "global"} else "menu"

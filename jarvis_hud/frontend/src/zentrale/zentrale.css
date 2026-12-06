@@ -360,3 +360,11 @@ html[data-hintergrund]:not([data-hintergrund="ohne"]) .zj[data-schema="hell"]::b
   background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
 .zj .zj-inhalt .appearance-background-list button[aria-checked="true"], .appearance-background-list button[aria-checked="true"] { border-color: var(--zj-akzent, #36d6ff) !important; box-shadow: 0 0 12px color-mix(in srgb, var(--zj-akzent, #36d6ff) 50%, transparent) !important; }
 .appearance-background-list button:disabled { opacity: .5; cursor: default; }
+
+/* Kopfleiste: Startdiagnose-Hinweis und Personenwahl (früher nur in der klassischen Ansicht) */
+.zj .zj-diagnose[data-phase="attention"] { border-color: rgba(251, 191, 36, .6) !important; color: #fde68a !important; }
+.zj .zj-seite-zusatz { margin-left: auto; }
+.zj .person-pick { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--zj-rand, rgba(255,255,255,.14)); background: rgba(255, 255, 255, .04); font-size: .78rem; }
+.zj .person-pick select { background: transparent; color: inherit; border: 0; font: inherit; max-width: 140px; }
+.zj .person-pick option { background: #0b1220; color: #e6edf3; }

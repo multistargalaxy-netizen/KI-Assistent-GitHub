@@ -8,7 +8,7 @@ import './zentrale.css'
 
 export default function Seite({
   name, logo, akzent, schema = 'dunkel', bereiche, aktuell, onOeffnen, onZentrale, inhalt, breit, notice, notHalt,
-  desktop, windowAction, startWindowDrag, resizeEdges, dialoge, version,
+  desktop, windowAction, startWindowDrag, resizeEdges, dialoge, version, kopfZusatz,
 }) {
   const karte = useRef(null)
   useEffect(() => { karte.current?.scrollTo?.({ top: 0 }) }, [aktuell?.key])
@@ -29,6 +29,7 @@ export default function Seite({
       </div>
       {notHalt && <span className="zj-abzeichen" data-art="halt">NOT-HALT</span>}
       {notice && <span className="zj-hinweis" data-fehler={notice.error || undefined} role="status">{notice.text}</span>}
+      {kopfZusatz && <div className="zj-kopf-knoepfe zj-seite-zusatz">{kopfZusatz}</div>}
       {desktop && <div className="zj-fenster">
         <button type="button" onClick={() => windowAction?.('minimize')} aria-label="Minimieren" title="Minimieren">─</button>
         <button type="button" onClick={() => windowAction?.('maximize')} aria-label="Maximieren oder wiederherstellen" title="Maximieren">□</button>
