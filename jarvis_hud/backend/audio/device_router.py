@@ -186,16 +186,13 @@ class DeviceRouter:
         if previous != self.routes or previous_inventory != inventory:
             self.revision += 1
         if previous_inventory is not None and previous != self.routes:
-            old_mic, old_out = previous
-            mic, out = self.routes
+            old_out = previous[1]
+            out = self.routes[1]
             if out and old_out != out:
                 return ("Sprachausgabe auf den LG-Fernseher umgeschaltet, Sir." if out.tv
                         else "Audio-Verbindung auf Echo umgeschaltet, Sir." if out.echo
                         else "Audio-Verbindung auf Bluetooth umgeschaltet, Sir." if out.bluetooth
                         else "Audio-Verbindung auf PC-Audio umgeschaltet, Sir.")
-            if out and old_mic != mic:
-                return ("Bluetooth-Mikrofon verbunden, Sir." if mic and mic.bluetooth
-                        else "PC-Mikrofon verbunden, Sir." if mic else "Mikrofon derzeit nicht verfügbar, Sir.")
         return None
 
     def report_failure(self, endpoint):

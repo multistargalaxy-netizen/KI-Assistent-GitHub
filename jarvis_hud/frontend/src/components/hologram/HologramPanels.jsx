@@ -20,7 +20,7 @@ function Signal({ bands, phase }) {
   </div>
 }
 
-export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy, alarm, sound, showViewer, modulePulse, activeModules, openModule, reactorDesign, onChooseDesign, paused, expanded, onToggleSize, displayTarget, onDisplayReady, resume }) {
+export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy, alarm, sound, modulePulse, activeModules, openModule, reactorDesign, paused, expanded, onToggleSize, displayTarget, onDisplayReady, resume }) {
   const [reset, setReset] = useState(0)
   const [picked, setPicked] = useState(null)
   return <section className="hologram-panel" aria-label="Hologramm-Kern">
@@ -39,8 +39,6 @@ export function ReactorPanel({ modeLabel, rotation, signals, bands, phase, busy,
         <Signal bands={bands} phase={phase} />
       </div>
       <div className="hologram-controls">
-        <button type="button" className="secondary" onClick={showViewer}>3D-Viewer öffnen <span aria-hidden="true">↗</span></button>
-        <button type="button" className="text-button" onClick={onChooseDesign}>Hologramm-Design …</button>
         <button type="button" className="text-button" onClick={() => setReset(value => value + 1)}>Ansicht zurücksetzen</button>
       </div>
       {onToggleSize && <button type="button" className="secondary reactor-size-toggle" onClick={onToggleSize}

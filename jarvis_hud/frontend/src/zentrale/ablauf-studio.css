@@ -129,22 +129,16 @@
 .zj .zs-fruehere li[data-phase="fertig"] em { color: var(--zj-gut); }
 .zj .zs-fruehere li:not([data-phase="fertig"]) em { color: #ffb3ba; }
 
-/* Seite in voller Breite (Studio braucht Platz) */
-/* Bereichsliste schrumpft zu einer Symbolspalte (Name als Tooltip) */
-.zj .zj-seitenraster[data-breit] { grid-template-columns: 58px 1fr; max-width: none; }
-.zj .zj-seitenraster[data-breit] .zj-bereiche { padding: 8px 6px; }
-.zj .zj-seitenraster[data-breit] .zj-bereich { justify-content: center; padding: 9px 0; }
-.zj .zj-seitenraster[data-breit] .zj-bereich span, .zj .zj-seitenraster[data-breit] .zj-zahl,
-.zj .zj-seitenraster[data-breit] .zj-unterpunkte { display: none; }
-.zj .zj-seitenraster[data-breit] .zj-inhalt { display: flex; flex-direction: column; overflow: hidden; padding: 14px 16px; }
-.zj .zj-seitenraster[data-breit] .zj-inhalt > .zj-inhaltstitel { display: none; }
-.zj .zj-seitenraster[data-breit] .module-right, .zj .zj-seitenraster[data-breit] #panel-ablaeufe, .zj .zj-seitenraster[data-breit] #panel-welt { flex: 1; min-height: 0; display: flex !important; flex-direction: column; }
-.zj.zj-seite:has(.zj-seitenraster[data-breit]) .zj-seitenkopf { max-width: none; }
+/* Seite in voller Breite (Studio, Welt): ohne Unterpunkte-Spalte, Inhalt füllt alles */
+.zj.zj-seite[data-breit] { grid-template-columns: 72px minmax(0, 1fr); grid-template-areas: "kopf kopf" "schiene inhalt" "schiene eingabe"; }
+.zj.zj-seite[data-breit] .zj-unterliste { display: none; }
+.zj.zj-seite[data-breit] .zj-inhalt { display: flex; flex-direction: column; overflow: hidden; padding: 14px 16px; }
+.zj.zj-seite[data-breit] .module-right, .zj.zj-seite[data-breit] #panel-ablaeufe, .zj.zj-seite[data-breit] #panel-welt { flex: 1; min-height: 0; display: flex !important; flex-direction: column; }
 
 @media (max-width: 1100px) {
   .zj .zs-raster { grid-template-columns: 170px minmax(0, 1fr); grid-template-rows: minmax(380px, 1fr) auto; }
   .zj .zs-seite { grid-column: 1 / -1; max-height: 40vh; }
-  .zj .zj-seitenraster[data-breit] .zj-inhalt { overflow-y: auto; }
+  .zj.zj-seite[data-breit] .zj-inhalt { overflow-y: auto; }
   .zj .zs-palette { max-height: none; }
 }
 

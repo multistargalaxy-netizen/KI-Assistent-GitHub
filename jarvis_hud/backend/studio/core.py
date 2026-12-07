@@ -241,11 +241,21 @@ class Conversations:
             self.db.execute("UPDATE conversations SET pinned = ? WHERE id = ?", (1 if pinned else 0, ident))
             self.db.commit()
 
-    def delete(self, ident):
-        with self.lock:
+    def delete(self, ident, save_to_trash):
+        with self.lock, self.db:
+            info = self.db.execute("SELECT title, mode, preset, pinned FROM conversations WHERE id = ?", (ident,)).fetchone()
+            if info is None:
+                raise ValueError("Dieses Gespräch gibt es nicht mehr.")
+            rows = self.db.execute(
+                "SELECT role, text FROM messages WHERE conversation = ? ORDER BY id", (ident,),
+            ).fetchall()
+            title, mode, preset, pinned = info
+            save_to_trash("gespraech", title, {
+                "titel": title, "modus": mode, "preset": preset, "pinned": bool(pinned),
+                "nachrichten": [{"role": role, "text": text} for role, text in rows],
+            })
             self.db.execute("DELETE FROM messages WHERE conversation = ?", (ident,))
             self.db.execute("DELETE FROM conversations WHERE id = ?", (ident,))
-            self.db.commit()
 
     def listing(self, query=""):
         sql = ("SELECT c.id, c.title, c.mode, c.updated, c.pinned, COUNT(m.id) FROM conversations c "
@@ -259,6 +269,19 @@ class Conversations:
             rows = self.db.execute(sql, args).fetchall()
         return [{"id": row[0], "title": row[1], "mode": row[2], "updated": row[3], "pinned": bool(row[4]),
                  "count": row[5]} for row in rows]
+
+    def restore(self, data):
+        ident, now = uuid.uuid4().hex[:12], time.time()
+        title = data["titel"] + " (wiederhergestellt)"
+        with self.lock, self.db:
+            self.db.execute("INSERT INTO conversations VALUES (?, ?, ?, ?, ?, ?, ?)", (
+                ident, title[:120], data.get("modus") or "chat", data.get("preset") or "jarvis",
+                now, now, int(bool(data.get("pinned"))),
+            ))
+            self.db.executemany("INSERT INTO messages (conversation, role, text, created) VALUES (?, ?, ?, ?)", (
+                (ident, item["role"], item["text"], now) for item in data.get("nachrichten", [])
+            ))
+        return ident
 
     def messages(self, ident, limit=200):
         with self.lock:
@@ -592,8 +615,8 @@ class Studio:
         self._save_state()
         return self.conversations.messages(ident)
 
-    def delete_conversation(self, ident):
-        self.conversations.delete(ident)
+    def delete_conversation(self, ident, save_to_trash):
+        self.conversations.delete(ident, save_to_trash)
         if self.conversation == ident:
             self.conversation = None
             self._save_state()

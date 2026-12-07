@@ -88,7 +88,7 @@ def umbenennen(pfad, name):
         raise ValueError("Bitte einen gültigen Namen eingeben.")
     quelle = pruefen(pfad)
     ziel = quelle.with_name(name)
-    if ziel.exists():
+    if ziel.exists() and os.path.normcase(str(quelle)) != os.path.normcase(str(ziel)):
         raise ValueError("Es gibt schon eine Datei mit diesem Namen.")
     quelle.rename(ziel)
     return str(ziel)

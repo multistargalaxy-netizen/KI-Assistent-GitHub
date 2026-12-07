@@ -1,21 +1,13 @@
 import WerkzeugPanel from './Werkzeuge.jsx'
+import GespraechZeile from './zentrale/GespraechZeile.jsx'
 import { WZ_SECTIONS } from './wzSections.js'
 import React, { useEffect, useRef, useState } from 'react'
 import { GRUPPEN, ZUGAENGE, gehZu, gruppeVon, oeffnen } from './zugangHilfe.js'
 
-export const STUDIO_SECTIONS = { modes: 'Modus', mission: 'Missionen', shortcuts: 'Routinen', presets: 'Persönlichkeiten', chats: 'Gespräche', files: 'Dateien', knowledge: 'Wissensarchiv', images: 'Bilder', schedule: 'Zeitplan', translate: 'Übersetzen', camera: 'Kamera', draw: 'Zeichnen', tools: 'Werkzeugliste', model: 'Lokale Modelle', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
+export const STUDIO_SECTIONS = { modes: 'Modus', mission: 'Missionen', shortcuts: 'Routinen', presets: 'Persönlichkeiten', chats: 'Gespräche', files: 'Anhänge', knowledge: 'Wissensarchiv', images: 'Bilder', schedule: 'Zeitplan', translate: 'Übersetzen', camera: 'Kamera', draw: 'Zeichnen', tools: 'Werkzeugliste', model: 'Lokale Modelle', tune: 'Feinabstimmung', access: 'Zugänge', ...WZ_SECTIONS }
 
 const MEDIA_ACCEPT = '.png,.jpg,.jpeg,.webp,.bmp,.gif,.mp3,.wav,.m4a,.ogg,.flac,.aac,.wma,.opus,.mp4,.mkv,.webm,.mov,.avi,'
 const ACCEPT = MEDIA_ACCEPT + '.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.ini,.cfg,.toml,.log,.py,.js,.jsx,.ts,.tsx,.css,.scss,.java,.c,.h,.cpp,.hpp,.cs,.go,.rs,.php,.rb,.sh,.bat,.ps1,.sql,.kt,.swift,.lua,.r,.tex,.rtf,.srt,.vtt,.html,.htm,.pdf,.docx'
-
-function when(seconds) {
-  if (!seconds) return ''
-  const date = new Date(seconds * 1000)
-  const today = new Date()
-  return date.toDateString() === today.toDateString()
-    ? date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })
-}
 
 function readFile(file) {
   return new Promise((resolve, reject) => {
@@ -116,50 +108,26 @@ function Presets({ studio, send, draft }) {
 function Chats({ studio, send, busy, onOpened, preset }) {
   const [query, setQuery] = useState(preset?.text ?? '')
   useEffect(() => { if (preset) setQuery(preset.text) }, [preset?.key])
-  const [renaming, setRenaming] = useState(null)
-  const [confirm, setConfirm] = useState(null)
-  useEffect(() => {
-    if (!confirm) return
-    const timer = setTimeout(() => setConfirm(null), 4000)
-    return () => clearTimeout(timer)
-  }, [confirm])
   useEffect(() => {
     const timer = setTimeout(() => send('studio_search', { query }), 250)
     return () => clearTimeout(timer)
   }, [query])
+  const oeffnen = id => { if (send('studio_open', { conversation: id })) onOpened() }
   return <>
     <div className="studio-actions">
-      <button type="button" className="send" disabled={busy} onClick={() => { send('studio_new', {}); onOpened() }}>Neue Unterhaltung</button>
+      <button type="button" className="send" disabled={busy} onClick={() => { if (send('studio_new', {})) onOpened() }}>Neue Unterhaltung</button>
       <input className="studio-search" type="search" aria-label="Unterhaltungen durchsuchen" placeholder="Suchen …" value={query} onChange={event => setQuery(event.target.value)} />
     </div>
     {!studio.conversations.length && <p className="studio-empty">{query ? 'Keine Treffer.' : 'Noch keine Unterhaltungen. Jede Frage an JARVIS wird hier automatisch gespeichert.'}</p>}
     <div className="studio-list" aria-label="Gespeicherte Unterhaltungen">
-      {studio.conversations.map(item => <div key={item.id} className="studio-row" aria-selected={item.id === studio.conversation}>
-        {renaming?.id === item.id
-          ? <form className="studio-rename" onSubmit={event => { event.preventDefault(); send('studio_rename', { conversation: item.id, title: renaming.title }); setRenaming(null) }}>
-              <input autoFocus value={renaming.title} maxLength={120} onChange={event => setRenaming({ ...renaming, title: event.target.value })} />
-              <button type="submit" className="secondary">OK</button>
-            </form>
-          : <button type="button" className="studio-row-main" disabled={busy} onClick={() => { send('studio_open', { conversation: item.id }); onOpened() }}>
-              <strong>{item.pinned ? '★ ' : ''}{item.title}</strong>
-              <span>{when(item.updated)} · {Math.ceil(item.count / 2)} Fragen</span>
-            </button>}
-        <div className="studio-row-tools">
-          <button type="button" className="text-button" onClick={() => send('studio_pin', { conversation: item.id, pinned: !item.pinned })}>{item.pinned ? 'Lösen' : 'Anheften'}</button>
-          <button type="button" className="text-button" onClick={() => setRenaming({ id: item.id, title: item.title })}>Umbenennen</button>
-          <button type="button" className="text-button" onClick={() => send('studio_export', { conversation: item.id })}>Kopieren</button>
-          <button type="button" className="text-button" onClick={() => send('studio_export_file', { conversation: item.id, format: 'docx' })}>Word</button>
-          <button type="button" className="text-button" onClick={() => send('studio_export_file', { conversation: item.id, format: 'pdf' })}>PDF</button>
-          {confirm === item.id
-            ? <button type="button" className="text-button danger" onClick={() => { send('studio_delete', { conversation: item.id }); setConfirm(null) }}>Wirklich löschen?</button>
-            : <button type="button" className="text-button danger" onClick={() => setConfirm(item.id)}>Löschen</button>}
-        </div>
-      </div>)}
+      {studio.conversations.map(item => <GespraechZeile key={item.id} item={item} aktuell={item.id === studio.conversation}
+        busy={busy} oeffnen={oeffnen} send={send} exportieren
+        aktualisieren={() => { if (query.trim()) send('studio_search', { query }) }} />)}
     </div>
   </>
 }
 
-function Files({ studio, send, notify }) {
+function Files({ studio, send, notify, onDateimanager }) {
   const input = useRef(null)
   const [reading, setReading] = useState(false)
   const [progress, setProgress] = useState('')
@@ -184,7 +152,10 @@ function Files({ studio, send, notify }) {
       onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); upload(event.dataTransfer.files) }}>
       <p>Dateien hierher ziehen oder auswählen. JARVIS liest sie bei jeder Frage mit, bis du sie entfernst.</p>
-      <button type="button" className="send" disabled={reading} onClick={() => input.current?.click()}>{reading ? (progress || 'Wird gelesen …') : 'Dateien auswählen'}</button>
+      <div className="studio-actions">
+        <button type="button" className="send" disabled={reading} onClick={() => input.current?.click()}>{reading ? (progress || 'Wird gelesen …') : 'Dateien auswählen'}</button>
+        <button type="button" className="secondary" onClick={onDateimanager}>Dateimanager öffnen</button>
+      </div>
       <input ref={input} type="file" hidden multiple accept={ACCEPT} onChange={event => upload(event.target.files)} />
       <small>Text, Code, PDF, Word, CSV, JSON, HTML · Bilder (JARVIS beschreibt sie) · Audio und Video (JARVIS schreibt sie ab) · bis 250 MB · höchstens 6 Dateien</small>
     </div>
@@ -622,19 +593,20 @@ export function StudioStatus({ studio, onOpen }) {
   </button>
 }
 
-export default function StudioPanel({ section, studio, send, busy, notice, notify, draft, query, translation, active, mission, imageBusy, camera, onOpened, wz }) {
+export default function StudioPanel({ section, studio, send, busy, notice, notify, draft, query, translation, active, mission, imageBusy, camera, onOpened, onDateimanager, wz }) {
   if (!studio) return <section className="panel"><div className="panel-caption"><h2>Kommandozentrale</h2></div>
     <div className="module-body"><p className="studio-empty">Verbindung zum lokalen Backend wird aufgebaut …</p></div></section>
   return <section className="panel studio-panel" aria-label={STUDIO_SECTIONS[section]}>
     <div className="panel-caption"><h2>{STUDIO_SECTIONS[section]}</h2><StudioStatus studio={active ? studio : null} />
-      {(studio.mode !== 'chat' || studio.preset !== 'jarvis' || studio.attachments.length > 0) &&
-        <button type="button" className="text-button studio-reset" onClick={() => send('studio_reset', {})}>Alles zurücksetzen</button>}</div>
+      {['modes', 'presets', 'files'].includes(section) &&
+        (studio.mode !== 'chat' || studio.preset !== 'jarvis' || studio.attachments.length > 0) &&
+        <button type="button" className="text-button studio-reset" onClick={() => send('studio_reset', {})}>Modus, Persönlichkeit und Anhänge zurücksetzen</button>}</div>
     <div className="module-body">
       {notice && <p className={'studio-notice' + (notice.error ? ' error' : '')} role="status">{notice.text}</p>}
       {section === 'modes' && <Modes studio={studio} send={send} />}
       {section === 'presets' && <Presets studio={studio} send={send} draft={draft} />}
       {section === 'chats' && <Chats studio={studio} send={send} busy={busy} onOpened={onOpened} preset={query} />}
-      {section === 'files' && <Files studio={studio} send={send} notify={notify} />}
+      {section === 'files' && <Files studio={studio} send={send} notify={notify} onDateimanager={onDateimanager} />}
       {section === 'translate' && <Translator send={send} translation={translation} busy={busy} />}
       {section === 'camera' && <CameraEye send={send} camera={camera} />}
       {section === 'shortcuts' && <Shortcuts studio={studio} send={send} />}
@@ -647,7 +619,7 @@ export default function StudioPanel({ section, studio, send, busy, notice, notif
       {section === 'draw' && <Painter send={send} />}
       {section === 'tools' && <Tools studio={studio} send={send} />}
       {section === 'model' && <Models studio={studio} send={send} />}
-      {WZ_SECTIONS[section] && <WerkzeugPanel section={section} wz={wz} send={send} />}
+      {WZ_SECTIONS[section] && <WerkzeugPanel section={section} wz={wz} send={send} busy={busy} />}
     </div>
   </section>
 }

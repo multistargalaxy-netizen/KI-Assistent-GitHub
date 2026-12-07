@@ -58,6 +58,7 @@ class VoiceSecurity:
         self.encoder = None
         self.profile, self.locked, self.follow = "de", False, True
         self.readout, self.setup_completed, self.vad_db = "always", False, None
+        self.startup_listening = False
         try:
             state = json.loads(self.preferences.read_text(encoding="utf-8"))
             self.profile = state["profile"]
@@ -72,13 +73,15 @@ class VoiceSecurity:
                 raise ValueError("Ungültige Voice-Einstellungen.")
             if self.vad_db is not None and not -75 <= float(self.vad_db) <= -15:
                 raise ValueError("Ungültiger Mikrofonpegel.")
+            self.startup_listening = state.get("startup_listening") is True
         except FileNotFoundError:
             self.locked = self.owner_path.is_file()
         except (OSError, ValueError, TypeError, KeyError):
             self.profile, self.locked, self.follow = "de", True, False
             self.readout, self.setup_completed, self.vad_db = "silent", False, None
 
-    def change(self, *, profile=None, locked=None, follow=None, readout=None, setup_completed=None, vad_db=None):
+    def change(self, *, profile=None, locked=None, follow=None, readout=None, setup_completed=None,
+               vad_db=None, startup_listening=None):
         with self.mutex:
             if locked is True:
                 self.signature()
@@ -88,11 +91,14 @@ class VoiceSecurity:
             readout = self.readout if readout is None else readout
             setup_completed = self.setup_completed if setup_completed is None else setup_completed
             vad_db = self.vad_db if vad_db is None else vad_db
+            startup_listening = self.startup_listening if startup_listening is None else startup_listening
             data = json.dumps({"profile": profile, "locked": locked, "follow": follow, "readout": readout,
-                               "setup_completed": setup_completed, "vad_db": vad_db}).encode()
+                               "setup_completed": setup_completed, "vad_db": vad_db,
+                               "startup_listening": startup_listening}).encode()
             save_atomic(self.preferences, lambda file: file.write(data))
             self.profile, self.locked, self.follow = profile, locked, follow
             self.readout, self.setup_completed, self.vad_db = readout, setup_completed, vad_db
+            self.startup_listening = startup_listening
 
     def voiceprint_path(self, person):
         if person not in self.people.profiles:

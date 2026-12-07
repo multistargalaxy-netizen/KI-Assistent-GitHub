@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { uploadFile } from './StudioPanel.jsx'
+import GespraechZeile from './zentrale/GespraechZeile.jsx'
+import { LoeschenBestaetigen, NameBearbeiten } from './zentrale/ListenAktionen.jsx'
 
 // Neue Bereiche nach dem Vorbild von PyGPT – alles läuft in Solaris selbst.
 import { WZ_SECTIONS } from './wzSections.js'
@@ -21,7 +23,16 @@ function Dateien({ wz, send }) {
   const [path, setPath] = useState('')
   const [filter, setFilter] = useState('')
   const [bin, setBin] = useState(false)
+  const [aktion, setAktion] = useState(null)
+  const abbrechen = () => setAktion(null)
+  const aendern = (typ, item, daten) => {
+    if (send(typ, { pfad: item.pfad, ordner: list.pfad, ...daten })) abbrechen()
+  }
+  useEffect(() => { setAktion(null) }, [list?.pfad, bin])
   useEffect(() => { send('wz_dateien_wurzeln', {}) }, [])
+  useEffect(() => { if (!list && data.wurzeln?.length) send('wz_dateien_liste', { pfad: (data.wurzeln.find(item => item.name === 'Dokumente') ?? data.wurzeln[0]).pfad }) }, [data.wurzeln])
+  useEffect(() => { if (list) setPath(list.pfad) }, [list?.pfad])
+  // Alle Hooks stehen vor dem Papierkorb-Zweig – sonst stürzt React beim Umschalten ab
   if (bin) return <div className="wz">
     <div className="studio-actions"><button type="button" className="secondary" onClick={() => setBin(false)}>← Zurück zu den Dateien</button>
       <button type="button" className="text-button" onClick={() => send('wz_dateien_papierkorb', {})}>Aktualisieren</button></div>
@@ -34,8 +45,6 @@ function Dateien({ wz, send }) {
       </div>)}
     </div>
   </div>
-  useEffect(() => { if (!list && data.wurzeln?.length) send('wz_dateien_liste', { pfad: (data.wurzeln.find(item => item.name === 'Dokumente') ?? data.wurzeln[0]).pfad }) }, [data.wurzeln])
-  useEffect(() => { if (list) setPath(list.pfad) }, [list?.pfad])
   const open = target => send('wz_dateien_liste', { pfad: target })
   const items = (list?.eintraege ?? []).filter(item => !filter || item.name.toLowerCase().includes(filter.toLowerCase()))
   const action = item => {
@@ -53,23 +62,29 @@ function Dateien({ wz, send }) {
     </form>
     <div className="studio-actions">
       <input className="wz-grow" placeholder="In diesem Ordner filtern …" value={filter} onChange={event => setFilter(event.target.value)} />
-      <button type="button" className="text-button" disabled={!list} onClick={() => { const name = prompt('Name des neuen Ordners'); if (name) send('wz_dateien_ordner', { pfad: list.pfad, name, ordner: list.pfad }) }}>+ Neuer Ordner</button>
-      <button type="button" className="text-button" onClick={() => { setBin(true); send('wz_dateien_papierkorb', {}) }}>🗑 Papierkorb</button>
+      <button type="button" className="secondary" disabled={!list} onClick={() => setAktion({ typ: 'ordner' })}>+ Neuer Ordner</button>
+      <button type="button" className="secondary" onClick={() => { setBin(true); send('wz_dateien_papierkorb', {}) }}>🗑 Papierkorb</button>
     </div>
+    {aktion?.typ === 'ordner' && list && <NameBearbeiten name="" label="Name des neuen Ordners" maxLength={255}
+      speichern={name => aendern('wz_dateien_ordner', list, { name })} abbrechen={abbrechen} />}
     {!list ? <p className="studio-empty">Ordner wird geladen …</p> : <div className="studio-list wz-files">
-      {items.length === 0 && <p className="studio-empty">Dieser Ordner ist leer.</p>}
+      {items.length === 0 && <p className="studio-empty">{filter ? 'Keine passenden Dateien oder Ordner.' : 'Dieser Ordner ist leer.'}</p>}
       {items.map(item => <div key={item.pfad} className="studio-row">
         <button type="button" className="studio-row-main" onClick={() => action(item)} title={item.ordner ? 'Ordner öffnen' : 'In Solaris öffnen'}>
           <strong>{ICON[item.art] ?? '▫'} {item.name}</strong>
           <span>{item.ordner ? 'Ordner' : size(item.groesse)} · {date(item.geaendert)}</span>
         </button>
         <div className="studio-row-tools">
-          {!item.ordner && <button type="button" className="text-button" onClick={() => send('wz_dateien_anhaengen', { pfad: item.pfad })} title="Als Datenkapsel an das Gespräch hängen">Anhängen</button>}
-          {!item.ordner && <button type="button" className="text-button" onClick={() => send('wz_dateien_wissen', { pfad: item.pfad })} title="Ins Wissensarchiv aufnehmen">Ins Wissen</button>}
-          <button type="button" className="text-button" onClick={() => { const name = prompt('Neuer Name', item.name); if (name && name !== item.name) send('wz_dateien_umbenennen', { pfad: item.pfad, name, ordner: list.pfad }) }}>Umbenennen</button>
-          <button type="button" className="text-button" onClick={() => { if (confirm(`„${item.name}“ in den Papierkorb verschieben?`)) send('wz_dateien_loeschen', { pfad: item.pfad, ordner: list.pfad }) }}>Löschen</button>
-          {!item.ordner && item.art !== 'text' && <button type="button" className="text-button" onClick={() => send('wz_dateien_windows', { pfad: item.pfad })} title="Nur wenn Solaris das Format nicht selbst anzeigen kann">Mit Windows</button>}
+          {item.textLesbar && <button type="button" className="text-button" onClick={() => send('wz_dateien_anhaengen', { pfad: item.pfad })}>An Chat anhängen</button>}
+          {item.textLesbar && <button type="button" className="text-button" onClick={() => send('wz_dateien_wissen', { pfad: item.pfad })} title="Ins Wissensarchiv aufnehmen">Ins Wissen</button>}
+          <button type="button" className="text-button" onClick={() => setAktion({ typ: 'name', pfad: item.pfad })}>Umbenennen</button>
+          <button type="button" className="text-button danger" onClick={() => setAktion({ typ: 'loeschen', pfad: item.pfad })}>Löschen</button>
+          {!item.ordner && item.art !== 'text' && <button type="button" className="text-button" onClick={() => send('wz_dateien_windows', { pfad: item.pfad })}>Mit Windows öffnen</button>}
         </div>
+        {aktion?.pfad === item.pfad && aktion.typ === 'name' && <NameBearbeiten name={item.name} label="Neuer Dateiname" maxLength={255}
+          speichern={name => aendern('wz_dateien_umbenennen', item, { name })} abbrechen={abbrechen} />}
+        {aktion?.pfad === item.pfad && aktion.typ === 'loeschen' && <LoeschenBestaetigen name={item.name}
+          loeschen={() => aendern('wz_dateien_loeschen', item)} abbrechen={abbrechen} />}
       </div>)}
     </div>}
   </div>
@@ -469,11 +484,17 @@ function Profile({ wz, send }) {
 }
 
 // ---------------------------------------------------------------- E · Gesprächsordner
-function Ordner({ wz, send }) {
+function Ordner({ wz, send, busy }) {
   const data = wz.ordner ?? {}
   const [name, setName] = useState('')
   const [shown, setShown] = useState('')
-  useEffect(() => { send('wz_ordner', {}) }, [])
+  const aktualisieren = () => send('wz_ordner', {})
+  useEffect(() => { aktualisieren() }, [])
+  const oeffnen = id => {
+    if (send('studio_open', { conversation: id })) {
+      dispatchEvent(new CustomEvent('solaris:navigate', { detail: { tab: 'hud' } }))
+    }
+  }
   const talks = (data.gespraeche ?? []).filter(item => !shown || (shown === '—' ? !data.zuordnung?.[item.id] : data.zuordnung?.[item.id] === shown))
   return <div className="wz">
     <form className="studio-actions" onSubmit={event => { event.preventDefault(); send('wz_ordner_anlegen', { name }); setName('') }}>
@@ -486,12 +507,12 @@ function Ordner({ wz, send }) {
       <button type="button" className="secondary" aria-pressed={shown === '—'} onClick={() => setShown('—')}>Ohne Ordner</button>
     </div>
     <div className="studio-list">{talks.length === 0 && <p className="studio-empty">Keine Gespräche in dieser Ansicht.</p>}
-      {talks.map(item => <div key={item.id} className="studio-row">
-        <button type="button" className="studio-row-main" onClick={() => { send('studio_open', { conversation: item.id }); dispatchEvent(new CustomEvent('solaris:navigate', { detail: { tab: 'hud' } })) }}>
-          <strong>{item.pinned ? '📌 ' : ''}{item.title}</strong><span>{new Date(item.updated * 1000).toLocaleString('de-DE')}</span></button>
-        <div className="studio-row-tools"><select value={data.zuordnung?.[item.id] ?? ''} onChange={event => send('wz_ordner_zuordnen', { gespraech: item.id, ordner: event.target.value })}>
-          <option value="">– kein Ordner –</option>{(data.ordner ?? []).map(folder => <option key={folder} value={folder}>{folder}</option>)}</select></div>
-      </div>)}</div>
+      {talks.map(item => <GespraechZeile key={item.id} item={item} busy={busy} send={send} oeffnen={oeffnen} aktualisieren={aktualisieren}>
+        <select aria-label={'Ordner für ' + item.title} value={data.zuordnung?.[item.id] ?? ''}
+          onChange={event => send('wz_ordner_zuordnen', { gespraech: item.id, ordner: event.target.value })}>
+          <option value="">Ohne Ordner</option>{(data.ordner ?? []).map(folder => <option key={folder} value={folder}>{folder}</option>)}
+        </select>
+      </GespraechZeile>)}</div>
   </div>
 }
 
@@ -757,7 +778,7 @@ function Sprachbefehle() {
   </section>
 }
 
-export default function WerkzeugPanel({ section, wz, send }) {
+export default function WerkzeugPanel({ section, wz, send, busy }) {
   wz = wz ?? {}
   return <>
     {section === 'dateien' && <Dateien wz={wz} send={send} />}
@@ -773,7 +794,7 @@ export default function WerkzeugPanel({ section, wz, send }) {
     {section === 'dienste' && <Dienste wz={wz} send={send} />}
     {section === 'bedeutung' && <Bedeutung wz={wz} send={send} />}
     {section === 'profile' && <Profile wz={wz} send={send} />}
-    {section === 'ordner' && <Ordner wz={wz} send={send} />}
+    {section === 'ordner' && <Ordner wz={wz} send={send} busy={busy} />}
     {section === 'sicherung' && <Sicherung wz={wz} send={send} />}
     {section === 'sprache' && <Sprache wz={wz} send={send} />}
     {section === 'papierkorb' && <Papierkorb wz={wz} send={send} />}
@@ -866,8 +887,8 @@ export function UpdateFenster({ wz, send }) {
   const u = wz.update ?? {}
   if (!u.fenster) return null
   const schliessen = () => send('wz_update_ueberspringen', {})
-  return <div className="wz-update-hintergrund" role="presentation">
-    <section className="wz-update-fenster panel" role="dialog" aria-modal="true" aria-labelledby="wz-update-titel">
+  return <div className="zj-modal-hintergrund" role="presentation">
+    <section className="zj-modal wz-update-fenster" role="dialog" aria-modal="true" aria-labelledby="wz-update-titel">
       <h2 id="wz-update-titel">{u.fertig?.angekommen ? 'Update abgeschlossen' : u.fertig ? 'Update installiert' : 'Update verfügbar'}</h2>
       {!u.fertig && u.laeuft == null && <>
         <p>Version <strong>{u.neu}</strong> ist auf GitHub verfügbar. Du hast Version {u.aktuell}.{u.datum ? ` Veröffentlicht am ${u.datum}.` : ''}</p>
@@ -875,7 +896,7 @@ export function UpdateFenster({ wz, send }) {
         <p className="wz-meta">Vor dem Update wird alles gesichert – unter Einstellungen › Update kannst du es jederzeit rückgängig machen.
           Deine Daten, Gespräche und Einstellungen bleiben unverändert.</p>
         <div className="studio-actions">
-          <button type="button" autoFocus onClick={() => send('wz_update_ausfuehren', { version: u.neu })}>Update ausführen</button>
+          <button type="button" className="zj-knopf" autoFocus onClick={() => send('wz_update_ausfuehren', { version: u.neu })}>Update ausführen</button>
           <button type="button" className="secondary" onClick={schliessen}>Überspringen</button>
         </div>
       </>}

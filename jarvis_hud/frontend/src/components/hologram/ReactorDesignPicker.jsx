@@ -15,15 +15,15 @@ export function ReactorPreview({ paths, colors }) {
   </svg>
 }
 
-export function ReactorDesignChoices({ value, onChange, color, customColor, autoFocus = false }) {
+export function ReactorDesignChoices({ value, onChange, color, customColor }) {
   const radioGroup = useId()
-  return <div className="avatar-grid reactor-design-grid">
+  return <div className="zj-reaktor-auswahl">
     {Object.entries(REACTOR_DESIGNS).map(([id, { label, paths }]) => {
       const colors = reactorColors(id, color, customColor)
-      return <label key={id} className="avatar-choice" style={{ '--reactor-swatch': colors[1] }}>
-        <input type="radio" name={radioGroup} value={id} checked={value === id} autoFocus={autoFocus && value === id}
+      return <label key={id} className="zj-reaktor-option" style={{ '--reactor-swatch': colors[1] }}>
+        <input type="radio" name={radioGroup} value={id} checked={value === id}
           onChange={() => onChange(id)} />
-        <span className="avatar-choice-body">
+        <span className="zj-reaktor-karte">
           <ReactorPreview colors={restingVoiceColors(colors)} paths={paths} />
           {label}
         </span>
@@ -38,21 +38,17 @@ export default function ReactorDesignPicker({ value, color, customColor, onSave,
   useEffect(() => {
     const current = dialog.current
     current.showModal()
+    current.querySelector('input:checked')?.focus({ preventScroll: true })
     return () => current.close()
   }, [])
 
-  return <dialog ref={dialog} className="panel name-picker reactor-design-picker" aria-label="Hologramm-Design"
+  return <dialog ref={dialog} className="zj-reaktor-dialog" aria-labelledby="zj-reaktor-titel"
     onCancel={event => { event.preventDefault(); onClose() }}>
-    <div className="panel-caption"><h2>Hologramm-Design</h2></div>
-    <div className="avatar-settings">
-      <fieldset>
-        <legend>Design für den großen Kern</legend>
-        <ReactorDesignChoices value={picked} onChange={setPicked} color={color} customColor={customColor} autoFocus />
-      </fieldset>
-      <div className="voice-buttons">
-        <button type="button" className="secondary" onClick={() => onSave(picked)}>Übernehmen</button>
-        <button type="button" className="text-button" onClick={onClose}>Abbrechen</button>
-      </div>
+    <h2 id="zj-reaktor-titel">Hologramm-Design</h2>
+    <ReactorDesignChoices value={picked} onChange={setPicked} color={color} customColor={customColor} />
+    <div className="zj-reaktor-aktionen">
+      <button type="button" className="zj-knopf zj-leer" onClick={onClose}>Abbrechen</button>
+      <button type="button" className="zj-knopf" onClick={() => onSave(picked)}>Übernehmen</button>
     </div>
   </dialog>
 }

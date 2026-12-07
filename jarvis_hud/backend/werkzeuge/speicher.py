@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1].parent  # jarvis_hud
 DATA = ROOT / ".runtime" / "studio" / "werkzeuge"
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 
 
 def lesen(name, standard):
@@ -42,9 +42,10 @@ def in_papierkorb(art, name, daten):
     import time
     import uuid
 
-    liste = lesen("papierkorb.json", [])
-    liste.insert(0, {"id": uuid.uuid4().hex[:10], "art": art, "name": str(name)[:120], "daten": daten, "zeit": time.time()})
-    schreiben("papierkorb.json", liste[:100])
+    with _LOCK:
+        liste = lesen("papierkorb.json", [])
+        liste.insert(0, {"id": uuid.uuid4().hex[:10], "art": art, "name": str(name)[:120], "daten": daten, "zeit": time.time()})
+        schreiben("papierkorb.json", liste[:100])
 
 
 def papierkorb():
@@ -52,16 +53,18 @@ def papierkorb():
 
 
 def aus_papierkorb(ident):
-    liste = papierkorb()
-    eintrag = next((item for item in liste if item["id"] == ident), None)
-    if eintrag is None:
-        raise ValueError("Dieser Eintrag ist nicht mehr im Papierkorb.")
-    schreiben("papierkorb.json", [item for item in liste if item["id"] != ident])
-    return eintrag
+    with _LOCK:
+        liste = papierkorb()
+        eintrag = next((item for item in liste if item["id"] == ident), None)
+        if eintrag is None:
+            raise ValueError("Dieser Eintrag ist nicht mehr im Papierkorb.")
+        schreiben("papierkorb.json", [item for item in liste if item["id"] != ident])
+        return eintrag
 
 
 def papierkorb_leeren(ident=None):
-    schreiben("papierkorb.json", [] if ident is None else [item for item in papierkorb() if item["id"] != ident])
+    with _LOCK:
+        schreiben("papierkorb.json", [] if ident is None else [item for item in papierkorb() if item["id"] != ident])
 
 
 def wissen_merken(wissen, sammlung=None, dokument=None):

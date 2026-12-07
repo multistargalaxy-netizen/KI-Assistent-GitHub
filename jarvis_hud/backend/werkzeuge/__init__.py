@@ -106,9 +106,7 @@ async def _wiederherstellen(session, eintrag, daten):
         for gespraech in daten.get("gespraeche", []):
             programm.ordner_zuordnen(gespraech, daten["name"])
     elif eintrag["art"] == "gespraech":
-        neu = STUDIO.conversations.create(daten["titel"] + " (wiederhergestellt)", daten.get("modus") or "chat", "jarvis")
-        for nachricht in daten.get("nachrichten", []):
-            STUDIO.conversations.add(neu, nachricht["role"], nachricht["text"])
+        await asyncio.to_thread(STUDIO.conversations.restore, daten)
         with suppress(Exception):  # Anzeige aktualisieren – ein Sendefehler darf das Wiederherstellen nicht rückgängig machen
             await session.send("studio_state", **await asyncio.to_thread(STUDIO.state))
     elif eintrag["art"] == "wissen":
@@ -199,7 +197,7 @@ def _streetview_speichern(schluessel):
 
 
 async def _handle(session, art, m):
-    from studio.core import STUDIO, extract_text
+    from studio.core import STUDIO, TEXT_SUFFIXES, extract_text
     from studio.extras import KNOWLEDGE, SCHEDULER
 
     import aktualisierung
@@ -207,10 +205,18 @@ async def _handle(session, art, m):
     melden = lambda text: session.send("studio_notice", text=text)
 
     # ---------------- A · Dateimanager
+    def dateiliste(pfad):
+        liste = dateien.liste(pfad)
+        for item in liste["eintraege"]:
+            suffix = Path(item["name"]).suffix.casefold()
+            item["textLesbar"] = (not item["ordner"] and item["groesse"] <= 24 * 1024 * 1024
+                                  and (not suffix or suffix in TEXT_SUFFIXES or suffix in {".pdf", ".docx", ".html", ".htm"}))
+        return liste
+
     if art == "dateien_wurzeln":
         await senden(session, "dateien", wurzeln=await asyncio.to_thread(dateien.wurzeln))
     elif art == "dateien_liste":
-        await senden(session, "dateien", liste=await asyncio.to_thread(dateien.liste, m.get("pfad")))
+        await senden(session, "dateien", liste=await asyncio.to_thread(dateiliste, m.get("pfad")))
     elif art in {"dateien_ordner", "dateien_umbenennen", "dateien_loeschen"}:
         if art == "dateien_ordner":
             await asyncio.to_thread(dateien.neuer_ordner, m.get("pfad"), m.get("name"))
@@ -219,7 +225,7 @@ async def _handle(session, art, m):
         else:
             await asyncio.to_thread(dateien.papierkorb, m.get("pfad"))
             await melden("In den Papierkorb verschoben – zurückholen unter Dateimanager › Papierkorb.")
-        await senden(session, "dateien", liste=await asyncio.to_thread(dateien.liste, m.get("ordner")))
+        await senden(session, "dateien", liste=await asyncio.to_thread(dateiliste, m.get("ordner")))
     elif art == "dateien_papierkorb":
         await senden(session, "dateien", papierkorb=await asyncio.to_thread(dateien.windows_papierkorb))
     elif art == "dateien_zurueck":

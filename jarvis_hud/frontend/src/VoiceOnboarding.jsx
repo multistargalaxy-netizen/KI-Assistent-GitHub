@@ -144,11 +144,13 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
     if (submit('voice_onboard_finish')) setFinishing(true)
   }
 
-  return <dialog ref={dialog} className="panel voice-wizard onboarding-dialog" aria-labelledby="voice-wizard-title" onCancel={event => event.preventDefault()}>
+  return <dialog ref={dialog} className="zj-modal voice-wizard onboarding-dialog" aria-labelledby="voice-wizard-title" onCancel={event => event.preventDefault()}>
     <header className="panel-caption setup-caption"><span>Sprache einrichten</span><span className="bracket">Schritt {step + 1} / 4</span></header>
     <div className="setup-content">
-    <div className="wizard-eye">
-      <HologramCanvas rotation={rotation} signals={wizardSignals} sound={sound} reactorDesign={reactorDesign} />
+    <div className="zj-einrichtung-bild">
+      <div className="wizard-eye">
+        <HologramCanvas rotation={rotation} signals={wizardSignals} sound={sound} reactorDesign={reactorDesign} />
+      </div>
       <VoiceScope signals={wizardSignals} phase={settings.calibrating ? 'Mikrofon' : 'Sprachassistent'} />
     </div>
     <div className="forge-form">
@@ -210,23 +212,26 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
   </dialog>
 }
 
-export function ShutdownConfirm({ status, send, avatar, rotation, signals, sound, reactorDesign }) {
+export function ShutdownConfirm({ status, send, name = 'Solaris', rotation, signals, sound, reactorDesign }) {
   const dialog = useRef(null)
-  useEffect(() => { dialog.current?.showModal() }, [])
+  const weiterlaufen = useRef(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+    weiterlaufen.current?.focus({ preventScroll: true })
+  }, [])
   const closing = status.phase === 'closing'
   const cancel = () => send('shutdown_decision', { approved: false })
-  return <dialog ref={dialog} className="panel voice-wizard shutdown-dialog" aria-labelledby="shutdown-title" onCancel={event => { event.preventDefault(); if (!closing) cancel() }}>
-    <header className="panel-caption"><span>Systemsteuerung</span></header>
-    <div className="shutdown-eye shutdown-reactor">
+  return <dialog ref={dialog} className="zj-abschalten" aria-labelledby="shutdown-title"
+    onCancel={event => { event.preventDefault(); if (!closing) cancel() }}>
+    <div className="zj-abschalten-auge">
       <HologramCanvas rotation={rotation} signals={signals} sound={sound} reactorDesign={reactorDesign} />
-      {avatar}
     </div>
-    <div className="forge-form">
-      <h2 id="shutdown-title">{closing ? 'JARVIS fährt herunter' : 'Möchten Sie mich wirklich abschalten?'}</h2>
-      {status.phase === 'listening' && <p role="status">Mikrofon für zehn Sekunden offen. Sage „Ja“ oder „Nein“.</p>}
-      {!closing && <div className="voice-buttons">
-        <button type="button" className="secondary" autoFocus onClick={cancel}>Abbrechen / Im Hintergrund weiterlaufen</button>
-        <button type="button" className="secondary shutdown-button" onClick={() => send('shutdown_decision', { approved: true })}>Ja, abschalten</button>
+    <div className="zj-abschalten-inhalt">
+      <h2 id="shutdown-title" aria-live="polite">{closing ? name + ' wird beendet' : name + ' beenden?'}</h2>
+      {status.phase === 'listening' && <p role="status">Sage innerhalb von zehn Sekunden „Ja“ oder „Nein“.</p>}
+      {!closing && <div className="zj-abschalten-aktionen">
+        <button type="button" className="zj-knopf zj-leer" ref={weiterlaufen} onClick={cancel}>Im Hintergrund weiterlaufen</button>
+        <button type="button" className="zj-knopf zj-gefahr" onClick={() => send('shutdown_decision', { approved: true })}>Ja, beenden</button>
       </div>}
     </div>
   </dialog>

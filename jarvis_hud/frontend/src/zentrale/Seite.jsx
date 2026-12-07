@@ -1,35 +1,60 @@
 import React, { useEffect, useRef } from 'react'
+import Eingabe from './Eingabe.jsx'
+import { SCHIENE } from './Zentrale.jsx'
+import { Kopfmitte } from './Widgets.jsx'
+import KopfForm from './KopfForm.jsx'
+import Fehlergrenze from './Fehlergrenze.jsx'
+import { UNTERPUNKT } from './Unterpunkte.js'
 import Symbol, { BEREICH_SYMBOL } from './Symbole.jsx'
 import './zentrale.css'
 
-// Solaris · Seite – alle Bereiche außerhalb der Zentrale (Einstellungen, Gedächtnis, Werkzeuge …) im selben Stil:
-// großer Kopf mit Logo, links die Liste der Bereiche, rechts eine Glas-Karte mit dem Inhalt.
+// Solaris · Seite – alle Bereiche außerhalb der Zentrale im festen Layout:
+// Kopf oben, links immer dieselbe Leiste wie auf der Zentrale, daneben die Unterpunkte des Bereichs,
+// rechts der Inhalt, unten die Schreibfläche.
 // Der Inhalt sind die bestehenden Solaris-Panels; zentrale.css passt ihr Aussehen an.
 
+// Einstellungen in der Leiste zeigen System und Verbindungen zusammen
+const EINSTELLUNGEN = ['system', 'verbindungen']
+const EINSTELLUNGEN_ZIEL = { tab: 'settings', section: 'model' }
+const passt = (eintrag, ziel) => eintrag.tab === ziel.tab && (ziel.section == null || eintrag.section === ziel.section)
+
 export default function Seite({
-  name, logo, akzent, schema = 'dunkel', bereiche, aktuell, onOeffnen, onZentrale, inhalt, breit, notice, notHalt,
-  desktop, windowAction, startWindowDrag, resizeEdges, dialoge, version, kopfZusatz,
+  name, logo, akzent, schema = 'dunkel', bereiche, aktuell, onOeffnen, onZentrale, onNavigate, onSuche, onNotHalt, connected,
+  inhalt, breit, notice, notHalt, uebersicht, desktop, windowAction, startWindowDrag, resizeEdges, dialoge, version, kopfZusatz, eingabe,
 }) {
   const karte = useRef(null)
+  const kopf = useRef(null)
   useEffect(() => { karte.current?.scrollTo?.({ top: 0 }) }, [aktuell?.key])
 
-  return <div className="zj zj-seite" data-schema={schema} style={{ '--zj-akzent': akzent || '#36d6ff' }}>
+  const bereichVon = ziel => bereiche.find(bereich => bereich.eintraege.some(eintrag => passt(eintrag, ziel)))?.id
+  const einstellungen = EINSTELLUNGEN.includes(aktuell?.area)
+  // Welcher Leisten-Knopf leuchtet: erst genau dieser Eintrag, sonst der erste Knopf des Bereichs
+  const aktiv = einstellungen ? 'einstellungen'
+    : (SCHIENE.find(([, , ziel]) => aktuell && passt(aktuell, ziel) && (ziel.section ?? null) === (aktuell.section ?? null))
+      ?? SCHIENE.find(([, , ziel]) => bereichVon(ziel) === aktuell?.area))?.[0]
+  const gruppen = einstellungen ? EINSTELLUNGEN.map(id => bereiche.find(bereich => bereich.id === id)).filter(Boolean)
+    : bereiche.filter(bereich => bereich.id === aktuell?.area)
+
+  return <div className="zj zj-seite" data-schema={schema} data-breit={breit || undefined} style={{ '--zj-akzent': akzent || '#36d6ff' }}>
     {resizeEdges}
-    <header className="zj-seitenkopf"
-      onMouseDown={event => desktop && !event.target.closest('button, a') && startWindowDrag?.(event)}
-      onDoubleClick={event => desktop && !event.target.closest('button, a') && windowAction?.('maximize')}>
-      <div className="zj-seitenring" aria-hidden="true">{logo}</div>
+    <header ref={kopf} className="zj-kopf"
+      onMouseDown={event => desktop && !event.target.closest('button, a, select, input') && startWindowDrag?.(event)}
+      onDoubleClick={event => desktop && !event.target.closest('button, a, select, input') && windowAction?.('maximize')}>
+      <KopfForm />
+      {uebersicht && <Kopfmitte {...uebersicht} onOpenMemory={() => onNavigate?.({ tab: 'memory' })} />}
+      <div className="zj-marke">{logo}<span>{(name || 'Solaris').toUpperCase()}</span></div>
       <div className="zj-seitentitel">
         <h1>{aktuell?.label ?? 'Einstellungen'}</h1>
-        <p className="zj-leise">
-          {aktuell?.areaLabel && aktuell.area !== 'start' ? aktuell.areaLabel + ' · ' : ''}
-          <button type="button" className="zj-link" onClick={onZentrale}>zurück zur Zentrale</button>
-          {' · '}Alles bleibt auf diesem PC{version ? ' · Version ' + version : ''} · {name || 'Solaris'}
-        </p>
+        <span className="zj-leise">{aktuell?.areaLabel && aktuell.area !== 'start' ? aktuell.areaLabel : ''}{version ? ' · Version ' + version : ''}</span>
       </div>
-      {notHalt && <span className="zj-abzeichen" data-art="halt">NOT-HALT</span>}
       {notice && <span className="zj-hinweis" data-fehler={notice.error || undefined} role="status">{notice.text}</span>}
-      {kopfZusatz && <div className="zj-kopf-knoepfe zj-seite-zusatz">{kopfZusatz}</div>}
+      <div className="zj-luecke" />
+      <div className="zj-kopf-knoepfe">
+        {kopfZusatz}
+        {onSuche && <button type="button" className="zj-knopf zj-leer zj-klein" onClick={onSuche} title="Alles durchsuchen (Strg+K)"><Symbol name="suche" />Suchen</button>}
+        {onNotHalt && <button type="button" className="zj-knopf zj-gefahr zj-klein" onClick={onNotHalt} disabled={!connected} aria-pressed={notHalt}
+          title={notHalt ? 'Not-Halt aufheben' : 'Alles Automatische sofort anhalten'}>{notHalt ? 'Not-Halt aufheben' : '⛔ Not-Halt'}</button>}
+      </div>
       {desktop && <div className="zj-fenster">
         <button type="button" onClick={() => windowAction?.('minimize')} aria-label="Minimieren" title="Minimieren">─</button>
         <button type="button" onClick={() => windowAction?.('maximize')} aria-label="Maximieren oder wiederherstellen" title="Maximieren">□</button>
@@ -37,30 +62,30 @@ export default function Seite({
       </div>}
     </header>
 
-    <div className="zj-seitenraster" data-breit={breit || undefined}>
-      <nav className="zj-bereiche zj-glas" aria-label="Bereiche">
-        <button type="button" className="zj-bereich" onClick={onZentrale} title="Zentrale"><Symbol name="zurueck" /><span>Zentrale</span></button>
-        {bereiche.map(bereich => {
-          const offen = bereich.id === aktuell?.area
-          return <div key={bereich.id} className="zj-bereichsgruppe" data-offen={offen || undefined}>
-            <button type="button" className="zj-bereich" title={bereich.label} aria-expanded={offen} aria-current={offen && bereich.eintraege.length === 1 ? 'page' : undefined}
-              onClick={() => onOeffnen(bereich.eintraege[0])}>
-              <Symbol name={BEREICH_SYMBOL[bereich.id] ?? 'start'} /><span>{bereich.label}</span>
-              {bereich.eintraege.length > 1 && <i className="zj-zahl">{bereich.eintraege.length}</i>}
-            </button>
-            {offen && bereich.eintraege.length > 1 && <div className="zj-unterpunkte">
-              {bereich.eintraege.map(eintrag => <button key={eintrag.key} type="button"
-                aria-current={eintrag.key === aktuell?.key ? 'page' : undefined} onClick={() => onOeffnen(eintrag)}>{eintrag.label}</button>)}
-            </div>}
-          </div>
-        })}
-      </nav>
+    <nav className="zj-schiene zj-glas" aria-label="Bereiche">
+      <button type="button" onClick={onZentrale} title="Zurück zur Zentrale mit Chat"><Symbol name="chat" /><span>Chat</span></button>
+      {SCHIENE.map(([symbol, titel, ziel]) => <button key={titel} type="button" title={titel}
+        aria-current={aktiv === symbol ? 'page' : undefined} onClick={() => onNavigate?.(ziel)}>
+        <Symbol name={symbol} /><span>{titel}</span></button>)}
+      <button type="button" className="zj-unten" aria-current={aktiv === 'einstellungen' ? 'page' : undefined}
+        onClick={() => onNavigate?.(EINSTELLUNGEN_ZIEL)} title="Einstellungen">
+        <Symbol name="einstellungen" /><span>Einstellungen</span></button>
+    </nav>
 
-      <section ref={karte} className="zj-inhalt zj-glas" aria-label={aktuell?.label}>
-        <h2 className="zj-inhaltstitel"><Symbol name={BEREICH_SYMBOL[aktuell?.area] ?? 'einstellungen'} />{aktuell?.label}</h2>
-        {inhalt}
-      </section>
-    </div>
+    <nav className="zj-unterliste zj-glas" aria-label="Unterpunkte">
+      {gruppen.map(bereich => <div key={bereich.id} className="zj-untergruppe">
+        <h3 className="zj-untertitel-gruppe">{bereich.label}</h3>
+        {bereich.eintraege.map(eintrag => <button key={eintrag.key} type="button"
+          aria-current={eintrag.key === aktuell?.key ? 'page' : undefined} onClick={() => onOeffnen(eintrag)} title={UNTERPUNKT[eintrag.key]?.[1]}>
+          <i aria-hidden="true">{UNTERPUNKT[eintrag.key]?.[0] ?? eintrag.label.slice(0, 1)}</i>
+          <span>{eintrag.label}{UNTERPUNKT[eintrag.key] && <small>{UNTERPUNKT[eintrag.key][1]}</small>}</span></button>)}
+      </div>)}
+    </nav>
+
+    <section ref={karte} className="zj-inhalt zj-glas" aria-label={aktuell?.label}>
+      <Fehlergrenze key={aktuell?.key}>{inhalt}</Fehlergrenze>
+    </section>
+    {eingabe && <Eingabe {...eingabe} mitAntwort />}
     <div className="zj-dialoge">{dialoge}</div>
   </div>
 }

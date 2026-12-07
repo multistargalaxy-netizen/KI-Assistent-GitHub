@@ -140,12 +140,12 @@ export function AvatarSettings({ identity, palette, onSave, onBack, backLabel = 
 export function AvatarDialog({ identity, palette, onSave, onClose }) {
   const dialog = useRef(null)
   useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} className="panel name-picker avatar-dialog" aria-label="Aussehen des Assistenten"
+  return <dialog ref={dialog} className="zj-modal name-picker avatar-dialog" aria-labelledby="zj-gesicht-titel"
     onCancel={event => {
       event.preventDefault()
       if (!dialog.current.querySelector('.avatar-settings[aria-busy="true"]')) onClose()
     }}>
-    <div className="panel-caption"><h2>Aussehen</h2></div>
+    <div className="panel-caption"><h2 id="zj-gesicht-titel">Aussehen</h2></div>
     <AvatarSettings identity={identity} palette={palette} onSave={onSave} onBack={onClose} />
   </dialog>
 }

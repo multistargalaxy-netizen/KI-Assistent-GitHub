@@ -7,7 +7,7 @@ const TEMPLATES = [
   { id: 'plan', title: 'Aufgabe planen', text: 'Erstelle einen konkreten Plan für folgende Aufgabe:\n\n' },
 ]
 
-export default function WorkspacePanel({ section, library, connected, messages, useDraft }) {
+export default function WorkspacePanel({ section, library, connected, messages, useDraft, onGespraeche }) {
   const [note, setNote] = useState(() => {
     try { return localStorage.getItem(NOTE_KEY) ?? '' } catch { return '' }
   })
@@ -60,6 +60,9 @@ export default function WorkspacePanel({ section, library, connected, messages, 
         <pre className="workspace-template">{template.text}</pre>
         <button type="button" className="secondary" onClick={() => useDraft(template.text)}>In die Konsole übernehmen</button>
       </>}
+      {section === 'history' && <div className="studio-actions">
+        <button type="button" className="secondary" onClick={onGespraeche}>Gespeicherte Gespräche öffnen</button>
+      </div>}
       {section === 'history' && (questions.length ? <ul className="workspace-history">
         {questions.map(item => <li key={item.id}><button type="button" className="secondary"
           onClick={() => useDraft(item.text)}>{item.text}</button></li>)}

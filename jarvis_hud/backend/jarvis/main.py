@@ -1653,17 +1653,11 @@ class Session:
             elif kind == "studio_delete":
                 ident = str(message.get("conversation"))
                 current = STUDIO.conversation == ident
-                try:  # vorher in den Papierkorb von Solaris legen, damit man es zurückholen kann
-                    from werkzeuge.speicher import in_papierkorb
+                if current and self.chat_job is not None and not self.chat_job.done():
+                    raise ValueError("Bitte warten, bis die laufende Antwort fertig ist.")
+                from werkzeuge.speicher import in_papierkorb
 
-                    info = next((item for item in STUDIO.conversations.listing("") if item["id"] == ident), {})
-                    verlauf = await asyncio.to_thread(STUDIO.conversations.messages, ident, 2000)
-                    in_papierkorb("gespraech", info.get("title") or "Gespräch",
-                                  {"titel": info.get("title") or "Gespräch", "modus": info.get("mode") or "chat",
-                                   "nachrichten": [{"role": item["role"], "text": item["text"]} for item in verlauf]})
-                except Exception:
-                    LOGGER.exception("Gespräch konnte nicht in den Papierkorb gelegt werden")
-                await asyncio.to_thread(STUDIO.delete_conversation, ident)
+                await asyncio.to_thread(STUDIO.delete_conversation, ident, in_papierkorb)
                 if current:
                     self.turns.clear()
                     await self.send("studio_messages", conversation=None, messages=[])
@@ -3141,7 +3135,7 @@ class Session:
                     if type(message.get("active")) is bool:
                         await self.voice.command(self, kind, message["active"])
                     continue
-                if isinstance(kind, str) and kind in {"voice_profile", "voice_preview", "voice_lock", "voice_follow", "voice_enroll", "voice_enroll_cancel", "voice_settings_get", "voice_onboard_finish", "voice_calibrate", "voice_calibrate_cancel", "voice_readout", "voice_person", "voice_sample_record", "voice_sample_cancel", "voice_sample_delete", "voice_sample_finish", "voice_select", "voice_languages"}:
+                if isinstance(kind, str) and kind in {"voice_profile", "voice_preview", "voice_lock", "voice_follow", "voice_enroll", "voice_enroll_cancel", "voice_settings_get", "voice_onboard_finish", "voice_calibrate", "voice_calibrate_cancel", "voice_readout", "voice_startup_listening", "voice_person", "voice_sample_record", "voice_sample_cancel", "voice_sample_delete", "voice_sample_finish", "voice_select", "voice_languages"}:
                     await self.voice.change_settings(self, kind, message)
                     continue
                 if kind == "nothalt" and type(message.get("aktiv")) is bool:

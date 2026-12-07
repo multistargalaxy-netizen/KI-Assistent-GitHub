@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { REACTOR_ALARM_COLORS, REACTOR_DESIGNS, reactorColors, reactorDesignId } from './reactorDesigns.js'
-import { SPEECH_COLORS, audioMode, bandLevel, bandPalette, restingVoiceColors } from '../../voiceSpectrum.js'
+import { SPEECH_COLORS, bandLevel, bandPalette, restingVoiceColors } from '../../voiceSpectrum.js'
 
 const TAU = Math.PI * 2
 const SKY = 0x58c9ff
@@ -273,9 +273,7 @@ export function createReactor(designId) {
   return {
     root, target,
     tick(time, dt, state, _pixelRatio, still) {
-      const mode = audioMode(state.phase)
-      const active = mode !== 'idle'
-      const speaking = mode === 'output'
+      const speaking = state.phase === 'speaking'
       if (state.themeColor !== appliedTheme || state.themeOverride !== appliedOverride) {
         applyTheme(state.themeColor, state.themeOverride)
       }
@@ -285,10 +283,10 @@ export function createReactor(designId) {
       const warning = state.alarmKind === 'critical' ? 1 : state.alarm ? .58 : 0
       alarmGlow = THREE.MathUtils.damp(alarmGlow, warning, 9, dt)
       const glowPulse = !still && warning === 1 ? .13 * (1 + Math.sin(time * TAU * .9)) : 0
-      const volume = active ? state.level ?? 0 : 0
+      const volume = speaking ? state.level ?? 0 : 0
       // Self-learning in idle mode: strong, rhythmic blinking of the ocular core.
       const learning = state.learning && !still ? .5 + .5 * Math.sin(time * TAU * 1.6) : 0
-      const demand = Math.min(1, volume * 1.15 + (state.wake ? .38 : state.scan ? .35 : 0) + learning * .85)
+      const demand = Math.min(1, volume * 1.15 + (state.scan ? .35 : 0) + learning * .85)
       energy = THREE.MathUtils.damp(energy, demand, demand > energy ? 18 : 6, dt)
       const spin = still ? 0 : time
       tracks.rotation.z = -spin * (id === 'radar' ? .4 : state.scan ? .16 : design ? .1 : .037)
@@ -307,9 +305,9 @@ export function createReactor(designId) {
       coreCrosshair.material.color.set(palette[1])
       halo.material.color.set(palette[2])
       halo.material.opacity = alarmGlow > .05 ? Math.min(1, .72 + alarmGlow * .3 + glowPulse)
-        : active ? .48 + .36 * energy : .79 + .1 * energy + learning * .2
+        : speaking ? .48 + .36 * energy : .79 + .1 * energy + learning * .2
       halo.scale.setScalar(1.08 + energy * .38 + alarmGlow * .65 + glowPulse + mood * .32)
-      spectrum.update(time, dt, state.bands, active, volume, mood, still,
+      spectrum.update(time, dt, state.bands, speaking, volume, mood, still,
         palette, speaking)
       tilt = THREE.MathUtils.damp(tilt, still ? 0 : state.pointer?.current?.x ?? 0, 7, dt)
       optic.rotation.y = tilt * .075
@@ -327,11 +325,11 @@ export function createReactor(designId) {
       }
       bars.forEach((bar, index) => {
         const fraction = index / bars.length
-        const level = active ? bandLevel(state.bands, fraction, volume) : 0
-        const height = active ? .025 + level * .41 : .006
+        const level = speaking ? bandLevel(state.bands, fraction, volume) : 0
+        const height = speaking ? .025 + level * .41 : .006
         bar.scale.y = THREE.MathUtils.damp(bar.scale.y, height, 17, dt)
         bar.material.color.set(bandPalette(palette, fraction))
-        bar.material.opacity = active ? .42 + .56 * level : 0
+        bar.material.opacity = speaking ? .42 + .56 * level : 0
       })
     },
   }

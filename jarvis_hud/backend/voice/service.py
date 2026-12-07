@@ -41,7 +41,6 @@ def _plain_words(text):
     return " ".join(re.sub(r"[^\w\s]", " ", str(text).casefold()).split())
 SHUTDOWN_PHRASE = re.compile(r"^(?:(?:hey\s+)?jarvis[,\s]+)?(?:bitte\s+)?(?:schalte? dich ab|beende? dich|shut down)[.!?\s]*$", re.I)
 VOICE_DATA = Path(__file__).resolve().parents[2] / ".runtime/voice"
-ALWAYS_FILE = VOICE_DATA / "always-listening.txt"
 SLEEP_FILE = VOICE_DATA / "schlafmodus.txt"
 
 
@@ -96,20 +95,6 @@ class VoiceService:
             # XTTS never starts without a valid reference sample; fall back to the clear default voice.
             with suppress(OSError, ValueError):
                 self.security.change(profile="de")
-
-    def auto_listen(self):
-        """Always-Listening starts with the app once setup is done, unless the user switched it off."""
-        if not self.security.setup_completed:
-            return False
-        try:
-            return ALWAYS_FILE.read_text(encoding="utf-8").strip() != "0"
-        except OSError:
-            return True
-
-    def remember_always(self, active):
-        with suppress(OSError):
-            ALWAYS_FILE.parent.mkdir(parents=True, exist_ok=True)
-            ALWAYS_FILE.write_text("1" if active else "0", encoding="utf-8")
 
     def greet(self, session):
         """Kurze Begrüßung beim App-Start statt einer Fehlermeldung."""
@@ -180,11 +165,11 @@ class VoiceService:
             return
         if self.phase not in {"idle", "listening", "conversation"}:
             return  # spricht oder denkt gerade: dann greift die normale Meldung
-        self.training_paused = bool(self.always or self.ptt)
+        self.training_paused = self.always
         if self.ptt:
-            await self.command(session, "voice_ptt", False, remember=False)
+            await self.command(session, "voice_ptt", False)
         if self.always:
-            await self.command(session, "voice_always", False, remember=False)
+            await self.command(session, "voice_always", False)
         for _ in range(40):
             if self.owner is None:
                 break
@@ -194,13 +179,14 @@ class VoiceService:
         if getattr(self, "training_paused", False) and session.connected:
             self.training_paused = False
             with suppress(Exception):
-                await self.command(session, "voice_always", True, remember=False)
+                await self.command(session, "voice_always", True)
 
     async def auto_start(self, session):
-        if (not self.auto_listen() or self.owner is not None or self.closing or self.enroll_task is not None
+        if (not self.security.setup_completed or not self.security.startup_listening
+                or self.owner is not None or self.closing or self.enroll_task is not None
                 or self.calibration is not None or self.control_owner is not None or self.sample_task is not None):
             return
-        await self.command(session, "voice_always", True, remember=False)
+        await self.command(session, "voice_always", True)
 
     def clone_ready(self):
         return (voice_sample.valid(CLONE_SAMPLE) and find_spec("TTS") is not None and find_spec("torch") is not None
@@ -260,7 +246,7 @@ class VoiceService:
         return time.monotonic() < self.follow_until
 
     def next_follow(self):
-        self.follow_until = time.monotonic() + FOLLOW_SECONDS if self.security.follow else 0.0
+        self.follow_until = time.monotonic() + FOLLOW_SECONDS if self.always and self.security.follow else 0.0
 
     async def settings(self, session, error=None):
         enrolling = self.enroll_owner is session
@@ -276,6 +262,7 @@ class VoiceService:
             sentences=SENTENCES, progress=len(self.enrollment) if enrolling else 0,
             enrolling=enrolling, recording=enrolling and self.enroll_task is not None, error=error,
             readout=self.security.readout, setup_completed=self.security.setup_completed,
+            startup_listening=self.security.startup_listening,
             calibrated=self.security.vad_db is not None, calibrating=self.calibration is not None,
             clone_ready=self.clone_ready(),
             voices=self.voice_catalog(), voice_choice=voice_choice(), voice_download=self.voice_download,
@@ -355,6 +342,11 @@ class VoiceService:
                 await session.send("voice_setup_finished")
                 if getattr(session, "desktop", False):
                     await self.auto_start(session)
+            elif kind == "voice_startup_listening":
+                active = message.get("active")
+                if type(active) is not bool:
+                    raise ValueError("Unbekannte Mikrofon-Einstellung für den Start.")
+                await asyncio.to_thread(self.security.change, startup_listening=active)
             elif kind == "voice_readout":
                 mode = message.get("mode")
                 if mode not in READOUT:
@@ -615,7 +607,7 @@ class VoiceService:
             await self.speak(text, language, person=None)
         self.next_follow()
 
-    async def command(self, session, kind, active, *, remember=True):
+    async def command(self, session, kind, active):
         if kind == "voice_pause":
             if self.owner is session and self.phase == "speaking" and not self.stop_audio.is_set():
                 if active:
@@ -650,8 +642,6 @@ class VoiceService:
                 await self.interrupt(session)
         else:
             self.always = active
-            if remember:
-                self.remember_always(active)
             if not active:
                 self.follow_until = 0.0
                 self.follow_after_announcement = False
@@ -705,6 +695,7 @@ class VoiceService:
     async def run(self, session):
         try:
             threshold = None
+            mic_error_reported = False
             while not self.closing and (self.always or self.ptt or self.following or self.announcements):
                 if self.announcements and not self.ptt:
                     text, language, profile, follow = self.announcements.popleft()
@@ -725,13 +716,17 @@ class VoiceService:
                     pcm = await self.listen(threshold)
                 except RouteChanged:
                     continue
-                except AudioUnavailable:
+                except AudioUnavailable as error:
+                    if not mic_error_reported:
+                        await self.notice(error)
+                        mic_error_reported = True
                     await asyncio.sleep(.8)
                     continue
                 except (OSError, RuntimeError) as error:
-                    LOG.warning("Mikrofon nicht verfügbar (%s).", type(error).__name__)
-                    await self.feedback(session, "Sir, das Windows-Mikrofon liefert gerade kein verwendbares Signal.")
+                    LOG.warning("Zuhören fehlgeschlagen (%s).", type(error).__name__)
+                    await self.notice(error)
                     break
+                mic_error_reported = False
                 if self.closing or not pcm:
                     continue
                 self.follow_until = 0.0
@@ -833,17 +828,24 @@ class VoiceService:
             if self.closing or not (self.always or self.ptt or self.following):
                 return b""
             await asyncio.to_thread(mic.open)
+            if self.closing or not (self.always or self.ptt or self.following):
+                return b""
             if follow and not self.ptt:
                 return await self.record(mic, threshold, push=False, follow=True)
+            first_frame = None
             if not self.ptt:
                 await self.set_phase("listening")
                 last_frame = asyncio.get_running_loop().time()
                 while not self.closing and self.always and not self.ptt and not self.announcements:
                     frame = await mic.frame()
+                    if self.ptt:
+                        first_frame = frame
+                        break
                     now = asyncio.get_running_loop().time()
                     if frame is None:
                         if now - last_frame > 3:
-                            raise RuntimeError("Das Windows-Standardmikrofon liefert kein Audio.")
+                            self.router.report_failure(mic.endpoint)
+                            raise AudioUnavailable("Das ausgewählte Windows-Mikrofon liefert gerade kein Audio.")
                         continue
                     last_frame = now
                     if self.owner.chat_busy:
@@ -854,6 +856,9 @@ class VoiceService:
                         continue
                     if self.diktat:
                         continue
+                    level = min(1.0, audio.rms(frame) * 7)
+                    await self.owner.send("voice_level", mic_level=round(level, 3),
+                                          bands=audio.spectrum(frame, audio.SAMPLE_RATE))
                     if keyword := await asyncio.to_thread(self.models.detect, frame):
                         if self.diktat or self.closing or not self.always or self.ptt or self.owner.chat_busy:
                             continue
@@ -870,12 +875,12 @@ class VoiceService:
                         return await self.record(mic, threshold, push=False)
                 if not self.ptt:
                     return b""
-            return await self.record(mic, threshold, push=True)
+            return await self.record(mic, threshold, push=True, first_frame=first_frame)
         finally:
             mic.pause()
             await asyncio.to_thread(mic.close)
 
-    async def record(self, mic, threshold, *, push, follow=False):
+    async def record(self, mic, threshold, *, push, follow=False, first_frame=None):
         await self.set_phase("conversation" if follow else "recording")
         utterance = audio.Utterance(threshold)
         clock = asyncio.get_running_loop()
@@ -885,12 +890,14 @@ class VoiceService:
                 if follow and (self.announcements or self.owner.chat_busy
                                or ((self.ptt or not self.following) and not utterance.frames)):
                     return b""
-                frame = await mic.frame()
+                frame = first_frame if first_frame is not None else await mic.frame()
+                first_frame = None
                 if self.closing or not (self.always or push or (follow and self.follow_until > 0)):
                     return b""
                 if frame is not None:
                     level = min(1.0, audio.rms(frame) * 7)
-                    await self.owner.send("voice_level", level=round(level, 3), bands=audio.spectrum(frame, audio.SAMPLE_RATE))
+                    await self.owner.send("voice_level", mic_level=round(level, 3),
+                                          bands=audio.spectrum(frame, audio.SAMPLE_RATE))
                     started = bool(utterance.frames)
                     if utterance.add(frame):
                         break

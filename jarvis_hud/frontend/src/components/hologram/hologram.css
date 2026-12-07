@@ -21,13 +21,6 @@
 .hologram-canvas:focus-visible{outline:2px solid var(--cyan)}
 .hologram-canvas canvas{display:block;width:100%;height:100%;touch-action:none}
 .hologram-unavailable{position:absolute;inset:45% 21% auto;text-align:center;color:var(--muted);font:12px var(--mono)}
-.reactor-design-grid { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
-.reactor-design-grid .avatar-choice-body {
-  background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--reactor-swatch) 20%, #07101a), #07101a 76%);
-  border-color: color-mix(in srgb, var(--reactor-swatch) 42%, #25323d);
-}
-.reactor-design-grid .avatar-choice-body svg { width: min(100%, 112px); aspect-ratio: 1; }
-.reactor-design-grid .avatar-choice input:checked + .avatar-choice-body { border-color: var(--reactor-swatch); }
 .flight-deck .shutdown-dialog:has(.shutdown-reactor) { width: min(94vw, 52rem); }
 .flight-deck .shutdown-dialog .shutdown-reactor {
   position: relative;

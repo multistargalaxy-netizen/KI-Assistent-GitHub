@@ -15,12 +15,6 @@ export function restingVoiceColors(palette) {
   })
 }
 
-export function audioMode(phase) {
-  if (phase === 'speaking') return 'output'
-  if (phase === 'recording' || phase === 'conversation') return 'input'
-  return 'idle'
-}
-
 export function bandPalette(colors, position) {
   return colors[Math.min(colors.length - 1, Math.floor(position * colors.length))]
 }
