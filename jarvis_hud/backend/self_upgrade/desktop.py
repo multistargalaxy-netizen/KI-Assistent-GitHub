@@ -23,21 +23,21 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / ".runtime"
 HUD_URL = f"http://127.0.0.1:{HUD_PORT}"
 OLLAMA_URL = "http://127.0.0.1:11434"
-TITLE_SUFFIX = " · Lokales Kontrollsystem"
+TITLE_PREFIX = "Solaris II · "
 
 
 def assistant_name():
-    """Gewählter Name des Assistenten (siehe backend/identitaet.py), sonst „Assistent“."""
+    """Gewählter Name des Assistenten (siehe backend/identitaet.py), sonst „Talos“."""
     try:
         value = json.loads((ROOT / ".runtime/identitaet.json").read_text(encoding="utf-8")).get("name") or ""
-        if value and value.casefold().replace(".", "") != "jarvis":
+        if value and value.casefold().replace(".", "").replace(" ", "") != "jarvis":
             return value
     except (OSError, ValueError, AttributeError):
         pass
-    return "Assistent"
+    return "Talos"
 
 
-TITLE = assistant_name() + TITLE_SUFFIX
+TITLE = TITLE_PREFIX + assistant_name()
 LOG = logging.getLogger("jarvis.desktop")
 HTTP = build_opener(ProxyHandler({}))
 ICON = ROOT / "desktop/JARVIS.ico"
@@ -61,7 +61,7 @@ def read_json(address):
 
 
 def message(text):
-    ctypes.windll.user32.MessageBoxW(None, text, "JARVIS", 0x30)
+    ctypes.windll.user32.MessageBoxW(None, text, "Solaris II", 0x30)
 
 
 def ollama_path():
@@ -409,7 +409,7 @@ class WindowControls:
             time.sleep(0.4)  # kurz, damit der Inhalt beim Größerziehen zügig mitskaliert
             self.apply_auto_zoom()
             # Neuer Name des Assistenten: Fenstertitel (Taskleiste) sofort mitziehen.
-            wanted = assistant_name() + TITLE_SUFFIX
+            wanted = TITLE_PREFIX + assistant_name()
             if wanted != title:
                 try:
                     self.window.set_title(wanted)
@@ -443,7 +443,7 @@ class WindowControls:
         try:
             hwnd = jarvis_window(os.getpid())
             if not hwnd:
-                return {"ok": False, "error": "Das JARVIS-Fenster wurde nicht gefunden."}
+                return {"ok": False, "error": "Das Solaris-Fenster wurde nicht gefunden."}
             target = move(hwnd, str(ident))
             try:
                 save_display(RUNTIME / "desktop-display.txt", Display(target["device"], target["id"]))
@@ -648,7 +648,7 @@ def main():
                       storage_path=str(RUNTIME / "webview"), icon=str(ICON) if ICON.is_file() else None)
         LOG.info("WebView2 wurde geschlossen.")
     except Exception as error:
-        LOG.exception("JARVIS-Desktop fehlgeschlagen")
+        LOG.exception("Solaris-II-Desktop fehlgeschlagen")
         failure = error
     finally:
         try:

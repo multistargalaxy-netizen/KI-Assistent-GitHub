@@ -1,4 +1,4 @@
-# Lizenzen und Quellen von Solaris Zwei
+# Lizenzen und Quellen von Solaris II
 
 ## Projekt und mitgelieferte Komponenten
 

@@ -3,14 +3,14 @@ import React, { useEffect, useRef } from 'react'
 const phases = {
   idle: 'Mikrofon aus',
   loading: 'Audio wird vorbereitet',
-  listening: 'Wartet auf „Hey Jarvis“, „Jarvis“ oder „Computer“',
+  listening: 'Wartet auf den Namen des Assistenten oder „Computer“',
   cue: 'Wake-Word erkannt',
   conversation: 'Folgefrage möglich · 12 Sekunden Stille bis zum Ende',
   recording: 'Nimmt Sprache auf',
   verifying: 'Prüft die Stimm-Signatur',
   transcribing: 'Transkribiert auf CUDA',
-  thinking: 'JARVIS verarbeitet den Sprachbefehl',
-  speaking: 'JARVIS spricht',
+  thinking: 'Sprachbefehl wird verarbeitet',
+  speaking: 'Der Assistent spricht',
 }
 
 export default function VoiceControls({ voice, speaker, connected, ready, busy, approval, send, sleep = false }) {
@@ -71,7 +71,7 @@ export default function VoiceControls({ voice, speaker, connected, ready, busy, 
     <div className="voice-panel" aria-label="Sprachsteuerung">
       <div className="voice-buttons">
         <button type="button" className="secondary voice-toggle" role="switch" aria-checked={voice.always}
-          title="Always-Listening: Auf „Hey Jarvis“, „Jarvis“ oder „Computer“ warten"
+          title="Always-Listening: Auf den Namen des Assistenten oder „Computer“ warten"
           disabled={!connected || (!ready && !voice.always)} onClick={() => send('voice_always', !voice.always)}>
           <span className={'led ' + (voice.always ? 'online' : '')} aria-hidden="true" />
           Always-Listening
@@ -102,8 +102,8 @@ export default function VoiceControls({ voice, speaker, connected, ready, busy, 
         </button>
         <button type="button" className={'secondary voice-toggle voice-sleep' + (sleep ? ' active' : '')} role="switch" aria-checked={sleep}
           disabled={!connected}
-          title={sleep ? 'Schlafmodus beenden – JARVIS spricht wieder und erzählt, was in der Nacht war'
-            : 'Schlafmodus: JARVIS bleibt komplett stumm und arbeitet im Hintergrund weiter („Gute Nacht“ / „Guten Morgen“)'}
+          title={sleep ? 'Schlafmodus beenden – Der Assistent spricht wieder und erzählt, was in der Nacht war'
+            : 'Schlafmodus: Der Assistent bleibt komplett stumm und arbeitet im Hintergrund weiter („Gute Nacht“ / „Guten Morgen“)'}
           onClick={() => send('sleep_set', !sleep)}>
           <span aria-hidden="true">☾</span>{sleep ? ' Schlaf' : ''}<span className="sr-only">Schlafmodus</span>
         </button>

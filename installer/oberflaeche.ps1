@@ -91,7 +91,7 @@ function Knopf([string]$Inhalt, [int]$X, [bool]$Haupt) {
 
 # ------------------------------------------------------------------ Fenster
 $Form = New-Object System.Windows.Forms.Form
-$Form.Text = 'KI-Assistent – Installation'
+$Form.Text = 'Solaris II – Installation'
 $Form.ClientSize = New-Object System.Drawing.Size(640, 800)
 $Form.StartPosition = 'CenterScreen'
 $Form.FormBorderStyle = 'FixedDialog'
@@ -158,7 +158,7 @@ function Seite-Willkommen {
     Logo 300
     $Titel.Top = 330; $Titel.Text = 'Willkommen!'; $Titel.ForeColor = $Blau
     $Untertitel.Top = 384; $Untertitel.Visible = $true
-    $Untertitel.Text = "Schön, dass Sie da sind!`n`nGleich wird Ihr persönlicher KI-Assistent eingerichtet: Programm, Oberfläche, " +
+    $Untertitel.Text = "Schön, dass Sie da sind!`n`nGleich wird Solaris II eingerichtet: Programm, Oberfläche, " +
         "Denkmodell, Spracherkennung und Stimmen. Das dauert je nach Internet 15 bis 60 Minuten.`n" +
         "Alles landet in diesem Ordner – nichts wird systemweit verstellt."
     foreach ($c in $Fortschritt) { $c.Visible = $false }

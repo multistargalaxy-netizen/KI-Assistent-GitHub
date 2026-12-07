@@ -1,7 +1,7 @@
 """Name des Assistenten – einer für alle Personen.
 
 Gespeichert in .runtime/identitaet.json. Solange kein Name gewählt ist, heißt er sichtbar
-„Assistent“ und die App zeigt das Auswahlfenster. Intern bleiben alle Befehle auf „Jarvis“
+„Talos“ und die App zeigt das Auswahlfenster. Intern bleiben alle Befehle auf „Jarvis“
 ausgerichtet; der gewählte Name wird beim Hören und Lesen darauf abgebildet und in jeder
 Ausgabe wieder eingesetzt. „JARVIS“ selbst ist nicht mehr wählbar.
 """
@@ -14,7 +14,7 @@ from runtime_config import ROOT
 
 FILE = ROOT / ".runtime/identitaet.json"
 DEFAULT = "JARVIS"     # nur noch interner Rufname der Befehle
-FALLBACK = "Assistent"  # sichtbar, bis ein Name gewählt ist
+FALLBACK = "Talos"  # sichtbar, bis ein Name gewählt ist
 SUGGESTIONS = [
     {"name": "Talos", "logo": "talos", "hintergrund": "schmiede", "text": "Der bronzene Wächter-Roboter der griechischen Sage – der erste künstliche Diener."},
     {"name": "Kairo", "logo": "kairo", "hintergrund": "duene", "text": "Griechisch für „der richtige Moment“. Kurz, klar, gut zu rufen."},

@@ -118,7 +118,7 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
     if (!finishing) return
     const timeout = setTimeout(() => {
       setFinishing(false)
-      setFeedback('JARVIS hat den Abschluss noch nicht bestätigt. Bitte erneut versuchen.')
+      setFeedback('Solaris II hat den Abschluss noch nicht bestätigt. Bitte erneut versuchen.')
     }, 7500)
     return () => clearTimeout(timeout)
   }, [finishing])
@@ -126,7 +126,7 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
   function submit(type, data = {}) {
     setFeedback('')
     if (send(type, data)) return true
-    setFeedback('Die Verbindung zu JARVIS ist unterbrochen. Versuche es nach dem Wiederverbinden erneut.')
+    setFeedback('Die Verbindung zu Solaris II ist unterbrochen. Versuche es nach dem Wiederverbinden erneut.')
     return false
   }
 
@@ -154,12 +154,12 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
       <VoiceScope signals={wizardSignals} phase={settings.calibrating ? 'Mikrofon' : 'Sprachassistent'} />
     </div>
     <div className="forge-form">
-      <h2 id="voice-wizard-title">{['Willkommen bei JARVIS', 'Stimme auswählen', 'Mikrofon kalibrieren', 'Stimme einlernen'][step]}</h2>
+      <h2 id="voice-wizard-title">{['Willkommen bei Solaris II', 'Stimme auswählen', 'Mikrofon kalibrieren', 'Stimme einlernen'][step]}</h2>
       {step === 0 && <>
         <PersonFields name={name} origin={origin} setName={setName} setOrigin={setOrigin} anrede={anrede} setAnrede={setAnrede} />
         <h3 className="setup-subtitle">Sprachen</h3>
         <LanguagePicker settings={settings} send={submit} />
-        <p>Deine Angaben bleiben im portablen JARVIS-Ordner.</p>
+        <p>Deine Angaben bleiben im portablen Solaris-Ordner.</p>
         <button type="button" className="text-button replay-welcome" onClick={() => playClip('welcome')}>Begrüßung anhören</button>
       </>}
       {step === 1 && <>
@@ -188,7 +188,7 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
         <Readout settings={settings} send={submit} />
       </>}
       {step === 2 && <>
-        <p>Bleib während der vier Sekunden kurz still. JARVIS misst den Raumpegel über das Windows-Standardmikrofon.</p>
+        <p>Bleib während der vier Sekunden kurz still. Der Assistent misst den Raumpegel über das Windows-Standardmikrofon.</p>
         <label>Mikrofonpegel <meter min="0" max="1" value={settings.calibrating ? calibration?.level ?? 0 : 0} /></label>
         <button type="button" className="secondary" disabled={settings.calibrating}
           onClick={() => { stopClip(); submit('voice_calibrate') }}>

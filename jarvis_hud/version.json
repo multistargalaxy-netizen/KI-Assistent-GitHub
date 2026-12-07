@@ -1,10 +1,11 @@
 {
-  "version": "2.1.5",
-  "repo": "multistargalaxy-netizen/KI-Assistent-GitHub",
+  "version": "2.1.6",
+  "repo": "multistargalaxy-netizen/Solaris-II",
   "branch": "main",
   "datum": "07.12.2026",
   "distribution": "public",
   "neu": [
-    "Lizenzübersicht ergänzt und Bildmodell für kleinere Rechner auf Qwen3-VL 2B umgestellt."
+    "Die App heißt jetzt Solaris II. Talos bleibt der Standardname des Assistenten.",
+    "Updates und Vorschläge nutzen die neue GitHub-Adresse."
   ]
 }

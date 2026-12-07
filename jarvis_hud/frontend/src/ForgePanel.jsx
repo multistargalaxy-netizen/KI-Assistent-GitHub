@@ -3,11 +3,11 @@ import React, { useEffect, useState } from 'react'
 const STEPS = [['planning', 'Planen'], ['writing', 'Code schreiben'], ['testing', 'Prüfen'], ['approval', 'Deine Freigabe'], ['ready', 'Fertig']]
 const ORDER = { planning: 0, writing: 1, testing: 2, repairing: 2, approval: 3, ready: 4 }
 const STATUS = {
-  planning: 'JARVIS plant …', writing: 'JARVIS schreibt den Code …', testing: 'JARVIS prüft den Code …', repairing: 'JARVIS korrigiert einen Fehler …',
+  planning: 'Der Baumeister plant …', writing: 'Code wird geschrieben …', testing: 'Code wird geprüft …', repairing: 'Fehler wird korrigiert …',
   approval: 'Warte auf deine Freigabe', ready: 'Fertig', failed: 'Fehlgeschlagen', cancelled: 'Abgebrochen', undone: 'Rückgängig gemacht',
 }
 const RUNNING = ['planning', 'writing', 'testing', 'repairing', 'approval']
-const KINDS = [['auto', 'Automatisch erkennen'], ['ability', 'Neue Fähigkeit für JARVIS'], ['website', 'Eigenes Projekt: Website'], ['python', 'Eigenes Projekt: Python-Programm']]
+const KINDS = [['auto', 'Automatisch erkennen'], ['ability', 'Neue Fähigkeit für den Assistenten'], ['website', 'Eigenes Projekt: Website'], ['python', 'Eigenes Projekt: Python-Programm']]
 
 function Progress({ phase }) {
   const current = ORDER[phase] ?? -1
@@ -55,8 +55,8 @@ function Wishlist({ lernen, studio, send, connected, builderReady }) {
   return <section className="panel forge-wide" aria-labelledby="forge-wish-title">
     <div className="panel-caption"><h2 id="forge-wish-title">Wunschliste</h2><span className="bracket">{wishes.filter(item => item.status !== 'eingebaut').length}</span></div>
     <div className="forge-form">
-      <p className="forge-help">Was JARVIS noch nicht kann, landet hier – automatisch, wenn er etwas nicht konnte und du nicht sofort „ja“ zum Einbauen gesagt hast,
-        oder per „Jarvis, setz das auf die Wunschliste: …“. Im Ruhemodus kann er Wünsche mit dem Baumeister <strong>vorbereiten</strong>; eingebaut wird erst nach deinem Klick.</p>
+      <p className="forge-help">Was der Assistent noch nicht kann, landet hier – automatisch, wenn er etwas nicht konnte und du nicht sofort „ja“ zum Einbauen gesagt hast,
+        oder per „Setz das auf die Wunschliste: …“. Im Ruhemodus kann er Wünsche mit dem Baumeister <strong>vorbereiten</strong>; eingebaut wird erst nach deinem Klick.</p>
       <div className="forge-row">
         <button type="button" className="secondary" role="switch" aria-checked={Boolean(settings.vorbauen)} disabled={!connected}
           onClick={() => update({ vorbauen: !settings.vorbauen })}>
@@ -76,7 +76,7 @@ function Wishlist({ lernen, studio, send, connected, builderReady }) {
       <ul className="forge-skills">
         {wishes.map(item => <li key={item.id} data-status={item.status}>
           <div className="forge-skill-main"><strong>{item.text}</strong>
-            <span>{WISH_STATUS[item.status] ?? item.status}{item.quelle === 'angeboten' ? ' · von JARVIS notiert' : ''}
+            <span>{WISH_STATUS[item.status] ?? item.status}{item.quelle === 'angeboten' ? ' · automatisch notiert' : ''}
               {item.dateien?.length ? ' · ' + item.dateien.join(', ') : ''}</span>
             {item.zusammenfassung && <span className="forge-summary">{item.zusammenfassung}</span>}
             {item.status === 'fehler' && item.hinweis && <span className="forge-summary error">{item.hinweis}</span>}
@@ -105,7 +105,7 @@ function Lernbuch({ lernen, studio, send, connected }) {
   return <section className="panel forge-wide" aria-labelledby="forge-learn-title">
     <div className="panel-caption"><h2 id="forge-learn-title">Lernbuch</h2><span className="bracket">{entries.length}</span></div>
     <div className="forge-form">
-      <p className="forge-help">Hier merkt sich JARVIS deine eigenen Ausdrücke. Bring ihm etwas bei mit „Wenn ich sage <em>Mach’s gemütlich</em>, meine ich <em>Licht dimmen und
+      <p className="forge-help">Hier merkt sich der Assistent deine eigenen Ausdrücke. Bring ihm etwas bei mit „Wenn ich sage <em>Mach’s gemütlich</em>, meine ich <em>Licht dimmen und
         ruhige Musik</em>“ – oder korrigiere ihn mit „Nein, ich meinte …“. Begriffe aus dem Lernbuch hört er auch in der Spracherkennung besser.</p>
       <button type="button" className="secondary" role="switch" aria-checked={settings.lernbuch ?? true} disabled={!connected}
         onClick={() => studio && send('studio_settings', { settings: { ...settings, lernbuch: !(settings.lernbuch ?? true) } })}>
@@ -145,9 +145,9 @@ function Fehlerliste({ fehler, studio, send, connected }) {
     <div className="panel-caption"><h2 id="forge-errors-title">Fehler &amp; Reparaturen</h2>
       <span className="bracket">{open} / {limit}</span></div>
     <div className="forge-form">
-      <p className="forge-help">JARVIS sammelt Fehler: abgestürzte eigene Befehle und Programmfehler. Ab {limit} Fehlern meldet er sich („Ich habe mehrere Fehler
+      <p className="forge-help">Solaris II sammelt Fehler: abgestürzte eigene Befehle und Programmfehler. Ab {limit} Fehlern meldet er sich („Ich habe mehrere Fehler
         in meinem System gefunden …“) und korrigiert sie gesammelt mit dem Baumeister. Jede Reparatur wird vorher mit den Sätzen getestet, bei denen der
-        Fehler auftrat, und mit Sicherung eingebaut. Sofort: „Jarvis, repariere dich“. Nachfragen: „Welche Fehler hast du?“</p>
+        Fehler auftrat, und mit Sicherung eingebaut. Sofort: „Repariere dich“. Nachfragen: „Welche Fehler hast du?“</p>
       <div className="forge-progress" aria-hidden="true"><span style={{ width: Math.min(100, open / Math.max(1, limit) * 100) + '%' }} /></div>
       <div className="forge-row">
         <button type="button" className="secondary" role="switch" aria-checked={auto} disabled={!connected}
@@ -220,7 +220,7 @@ export default function ForgePanel({ forge, evolve, notice, desktop, connected, 
 
   return <div className="forge-layout forge-v2">
     <section className="panel forge-wide" aria-labelledby="forge-build-title">
-      <div className="panel-caption"><h2 id="forge-build-title">Was soll JARVIS bauen?</h2><span className="bracket">OLLAMA CODER</span></div>
+      <div className="panel-caption"><h2 id="forge-build-title">Was soll der Assistent bauen?</h2><span className="bracket">OLLAMA CODER</span></div>
       <form className="forge-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="forge-description">Beschreibung</label>
         <textarea id="forge-description" minLength={8} maxLength={4000} value={description} required
@@ -242,12 +242,12 @@ export default function ForgePanel({ forge, evolve, notice, desktop, connected, 
           <button type="submit" className="secondary forge-go" disabled={!connected || busy || description.trim().length < 8}>Bauen</button>
         </div>
         {desktop && !builderReady(builder) && <p className="forge-help forge-warn">{builder === 'claude' ? 'Claude Code' : 'Codex'} ist noch nicht eingerichtet – unten unter „Baumeister“ installieren und anmelden.</p>}
-        <p className="forge-help">Der Baumeister gilt für neue Fähigkeiten von JARVIS. Eigene Projekte baut weiterhin das lokale Modell. Du kannst es auch einfach sagen: „Jarvis, bau dir … ein“ für eine neue Fähigkeit oder „Bau mir eine Website …“ für ein eigenes Projekt.</p>
+        <p className="forge-help">Der Baumeister gilt für neue Fähigkeiten des Assistenten. Eigene Projekte baut weiterhin das lokale Modell. Du kannst es auch einfach sagen: „Bau dir … ein“ für eine neue Fähigkeit oder „Bau mir eine Website …“ für ein eigenes Projekt.</p>
       </form>
     </section>
 
     {(route || forge.phase || evolve.phase) && <section className="panel forge-wide" aria-live="polite">
-      <div className="panel-caption"><h2>{ability ? 'Neue Fähigkeit für JARVIS' : 'Eigenes Projekt' + (route?.kind ? ' · ' + (route.kind === 'website' ? 'Website' : 'Python-Programm') : '')}</h2>
+      <div className="panel-caption"><h2>{ability ? 'Neue Fähigkeit für den Assistenten' : 'Eigenes Projekt' + (route?.kind ? ' · ' + (route.kind === 'website' ? 'Website' : 'Python-Programm') : '')}</h2>
         <span className="bracket">{STATUS[job.phase] ?? 'Wartet'}{job.attempt ? ' · Versuch ' + job.attempt : ''}</span></div>
       <div className="forge-form">
         <Progress phase={job.phase} />
@@ -267,7 +267,7 @@ export default function ForgePanel({ forge, evolve, notice, desktop, connected, 
       <div className="panel-caption"><h2 id="forge-skills-title">Meine Fähigkeiten</h2><span className="bracket">{befehle.length}</span></div>
       <div className="forge-form">
         {notice && !(route || forge.phase || evolve.phase) && <p className="forge-notice" role="status">{notice}</p>}
-        {!befehle.length && <p className="forge-help">Noch keine selbst gebauten Befehle. Sag zum Beispiel: „Jarvis, bau dir einen Würfel-Befehl ein.“</p>}
+        {!befehle.length && <p className="forge-help">Noch keine selbst gebauten Befehle. Sag zum Beispiel: „Bau dir einen Würfel-Befehl ein.“</p>}
         <ul className="forge-skills">
           {befehle.map(item => <li key={item.name}>
             <div className="forge-skill-main"><strong>{item.beschreibung}</strong><span>Datei: {item.name}.py</span></div>
@@ -287,7 +287,7 @@ export default function ForgePanel({ forge, evolve, notice, desktop, connected, 
         </ul>
         <div className="voice-buttons">
           <button type="button" className="secondary" disabled={!evolve.undo || !connected || busy}
-            onClick={() => send('evolve_undo', {})}>Letzte Änderung an JARVIS rückgängig machen</button>
+            onClick={() => send('evolve_undo', {})}>Letzte Änderung an Solaris II rückgängig machen</button>
         </div>
       </div>
     </section>}
@@ -299,9 +299,9 @@ export default function ForgePanel({ forge, evolve, notice, desktop, connected, 
     {desktop && <section className="panel forge-wide" aria-labelledby="forge-builders-title">
       <div className="panel-caption"><h2 id="forge-builders-title">Baumeister</h2><span className="bracket">MIT DEINEM ABO</span></div>
       <div className="forge-form">
-        <p className="forge-help">Die Anmeldung gilt nur für deinen Windows-Benutzer und wandert nicht mit, wenn JARVIS weitergegeben wird.
+        <p className="forge-help">Die Anmeldung gilt nur für deinen Windows-Benutzer und wandert nicht mit, wenn Solaris II weitergegeben wird.
           Claude Code und Codex bauen mit deinem bestehenden Abo – deutlich stärker als das lokale Modell. Jeder Bauauftrag zählt
-          gegen das Nutzungslimit deines Abos, kostet aber nichts extra. Installiert wird portabel in den JARVIS-Ordner.</p>
+          gegen das Nutzungslimit deines Abos, kostet aber nichts extra. Installiert wird portabel in den Solaris-Ordner.</p>
         {!baumeister?.node && baumeister && <p className="forge-help forge-warn">Das mitgelieferte Node.js fehlt – Installation nicht möglich.</p>}
         <div className="forge-builders">
           {['claude', 'codex'].map(name => <BuilderCard key={name} name={name} state={baumeister} connected={connected} send={send}

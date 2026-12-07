@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title KI-Assistent - Installation
+title Solaris II - Installation
 cd /d "%~dp0"
 rem Standard: grafischer Installer in einem Fenster (Willkommen, Fortschritt, Abschluss).
 rem "Installieren.bat -Konsole" startet die Installation wie frueher im Textfenster.
@@ -17,7 +17,7 @@ exit /b 0
 if /i "%~1"=="-Konsole" shift
 echo.
 echo  ============================================================
-echo   KI-Assistent installieren
+echo   Solaris II installieren
 echo   Entwickelt von Team Roland und Kati
 echo   Alles wird in diesen Ordner geladen - nichts systemweit.
 echo   Kann jederzeit erneut gestartet werden, um Fehlendes

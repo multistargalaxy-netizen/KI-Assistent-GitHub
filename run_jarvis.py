@@ -12,7 +12,7 @@ def start_original_hud():
     hud = ROOT / "jarvis_hud"
     python = hud / "Python" / "pythonw.exe"
     if not python.is_file():
-        ctypes.windll.user32.MessageBoxW(None, "Die lokale Startoberfläche fehlt. Siehe README-JARVIS.md.", "JARVIS", 0x30)
+        ctypes.windll.user32.MessageBoxW(None, "Die lokale Startoberfläche fehlt. Siehe README.md.", "Solaris II", 0x30)
         return
     for folder in ("tmp", "roaming", "local"):
         (ROOT / ".runtime" / folder).mkdir(parents=True, exist_ok=True)

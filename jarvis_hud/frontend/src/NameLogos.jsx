@@ -52,7 +52,7 @@ function Motif({ id }) {
 // Farbwahl für das Logo – „null“ heißt: die eigene Farbe des Logos.
 export const LOGO_COLORS = [
   { id: null, label: 'Eigene Farbe' },
-  { id: '#39c6f0', label: 'JARVIS-Blau' },
+  { id: '#39c6f0', label: 'Solaris-Blau' },
   { id: '#e0453a', label: 'Rot' },
   { id: '#e0a640', label: 'Gold' },
   { id: '#4ee08a', label: 'Grün' },

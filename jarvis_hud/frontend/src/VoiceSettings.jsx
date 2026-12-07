@@ -124,8 +124,8 @@ export default function VoiceSettings({ settings, voice, send, sample = null, on
           <span className={'led ' + (settings?.follow ? 'online' : '')} aria-hidden="true" />Folgegespräche
         </button>
         <dl className="voice-profile-detail">
-          <div><dt>Wake-Words</dt><dd>Hey Jarvis · Jarvis · Computer</dd></div>
-          <div><dt>XTTS-Sprachprobe</dt><dd>{settings?.clone_sample ? 'Gefunden' : 'Fehlt'} <code>{'voice_sample/jarvis.wav'}</code></dd></div>
+          <div><dt>Wake-Words</dt><dd>{identity?.name?.trim().split(/\s+/)[0] || 'Talos'} · Computer</dd></div>
+          <div><dt>XTTS-Sprachprobe</dt><dd>{settings?.clone_sample ? 'Gefunden' : 'Fehlt'}</dd></div>
         </dl>
       </div>
     </section>

@@ -243,7 +243,7 @@ export async function loadBlueprint(file) {
   } else {
     const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder)
     loader.register(parser => ({
-      name: 'JARVIS_blueprint',
+      name: 'Solaris_II_Blueprint',
       beforeRoot() {
         for (const mesh of parser.json.meshes ?? []) {
           for (const primitive of mesh.primitives) delete primitive.material

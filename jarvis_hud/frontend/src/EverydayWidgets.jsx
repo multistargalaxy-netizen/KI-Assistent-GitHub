@@ -18,7 +18,7 @@ export function NoticeOverlay({ notices, send }) {
   const notice = notices?.[0]
   if (!notice) return null
   return (
-    <aside className="notice-overlay" role="status" aria-label="JARVIS-Meldung">
+    <aside className="notice-overlay" role="status" aria-label="Solaris-Meldung">
       <div className="panel-caption"><span>{notice.title}</span><button type="button" className="secondary"
         aria-label="Meldung schließen" onClick={() => send('assistant_dismiss', { id: notice.id })}>Schließen</button></div>
       <p>{notice.text}</p>

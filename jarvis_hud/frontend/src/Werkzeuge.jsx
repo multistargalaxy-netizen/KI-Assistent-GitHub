@@ -1059,7 +1059,7 @@ function uebersichtGruppen(d) {
 }
 
 export function EntwicklerVorschlag() {
-  const url = 'https://github.com/multistargalaxy-netizen/KI-Assistent-GitHub/issues/new'
+  const url = 'https://github.com/multistargalaxy-netizen/Solaris-II/issues/new'
   return <section className="zugang-gruppe" aria-label="Vorschläge an die Entwickler">
     <h2>Vorschläge an die Entwickler</h2>
     <p>Schreibe deinen Vorschlag oder Fehlerbericht auf GitHub. Du entscheidest dort, was du öffentlich sendest.</p>

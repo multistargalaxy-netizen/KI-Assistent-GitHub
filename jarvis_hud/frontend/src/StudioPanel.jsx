@@ -31,7 +31,7 @@ function waitForUpload(test, timeout = 120000) {
   })
 }
 
-// Große Dateien in 1-MB-Stücken an JARVIS übertragen.
+// Große Dateien in 1-MB-Stücken an den Assistenten übertragen.
 export async function uploadFile(send, file, target, onProgress) {
   const client = crypto.randomUUID()
   const ready = waitForUpload(detail => detail.phase === 'ready' && detail.client === client)
@@ -50,7 +50,7 @@ export async function uploadFile(send, file, target, onProgress) {
 
 function Modes({ studio, send }) {
   return <>
-  <p className="studio-empty">Ein hier gewählter Einsatzmodus gilt nur, solange du in der Kommandozentrale bist. Im normalen Dialog spricht JARVIS ganz normal. Sagst du zum Beispiel „Wechsel in den Recherche-Modus“, gilt er überall, bis du „Modus aus“ sagst.{studio.scope === 'global' && studio.mode !== 'chat' ? ' Gerade per Zuruf überall aktiv.' : ''}</p>
+  <p className="studio-empty">Ein hier gewählter Einsatzmodus gilt nur, solange du in der Kommandozentrale bist. Im normalen Dialog spricht der Assistent ganz normal. Sagst du zum Beispiel „Wechsel in den Recherche-Modus“, gilt er überall, bis du „Modus aus“ sagst.{studio.scope === 'global' && studio.mode !== 'chat' ? ' Gerade per Zuruf überall aktiv.' : ''}</p>
   <div className="studio-grid" role="radiogroup" aria-label="Modus wählen">
     {studio.modes.map(mode => <button key={mode.id} type="button" role="radio" aria-checked={studio.mode === mode.id}
       className="studio-card" onClick={() => send('studio_mode', { mode: mode.id })}>
@@ -71,7 +71,7 @@ function Presets({ studio, send, draft }) {
   }
   if (editing) return <form className="studio-form" onSubmit={save}>
     <label>Name<input value={editing.name} maxLength={80} required onChange={event => setEditing({ ...editing, name: event.target.value })} /></label>
-    <label>Anweisung an JARVIS (System-Prompt)
+    <label>Anweisung an den Assistenten (System-Prompt)
       <textarea rows={7} value={editing.prompt} maxLength={8000} placeholder="Zum Beispiel: Du bist ein freundlicher Koch und erklärst Rezepte Schritt für Schritt."
         onChange={event => setEditing({ ...editing, prompt: event.target.value })} /></label>
     <label>Kreativität: {Number(editing.temperature).toFixed(1)}
@@ -88,7 +88,7 @@ function Presets({ studio, send, draft }) {
       {studio.presets.map(item => <div key={item.id} className="studio-row" aria-selected={item.id === studio.preset} role="option">
         <button type="button" className="studio-row-main" onClick={() => send('studio_preset', { preset: item.id })}>
           <strong>{item.name}</strong>
-          <span>{item.prompt ? item.prompt.slice(0, 110) + (item.prompt.length > 110 ? ' …' : '') : 'Normales JARVIS-Verhalten.'}</span>
+          <span>{item.prompt ? item.prompt.slice(0, 110) + (item.prompt.length > 110 ? ' …' : '') : 'Standardverhalten.'}</span>
         </button>
         {item.source === 'user' && <div className="studio-row-tools">
           <button type="button" className="text-button" onClick={() => setEditing({ ...item })}>Bearbeiten</button>
@@ -118,7 +118,7 @@ function Chats({ studio, send, busy, onOpened, preset }) {
       <button type="button" className="send" disabled={busy} onClick={() => { if (send('studio_new', {})) onOpened() }}>Neue Unterhaltung</button>
       <input className="studio-search" type="search" aria-label="Unterhaltungen durchsuchen" placeholder="Suchen …" value={query} onChange={event => setQuery(event.target.value)} />
     </div>
-    {!studio.conversations.length && <p className="studio-empty">{query ? 'Keine Treffer.' : 'Noch keine Unterhaltungen. Jede Frage an JARVIS wird hier automatisch gespeichert.'}</p>}
+    {!studio.conversations.length && <p className="studio-empty">{query ? 'Keine Treffer.' : 'Noch keine Unterhaltungen. Jede Frage an den Assistenten wird hier automatisch gespeichert.'}</p>}
     <div className="studio-list" aria-label="Gespeicherte Unterhaltungen">
       {studio.conversations.map(item => <GespraechZeile key={item.id} item={item} aktuell={item.id === studio.conversation}
         busy={busy} oeffnen={oeffnen} send={send} exportieren
@@ -151,13 +151,13 @@ function Files({ studio, send, notify, onDateimanager }) {
     <div className={'studio-drop' + (dragging ? ' active' : '')}
       onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); upload(event.dataTransfer.files) }}>
-      <p>Dateien hierher ziehen oder auswählen. JARVIS liest sie bei jeder Frage mit, bis du sie entfernst.</p>
+      <p>Dateien hierher ziehen oder auswählen. Der Assistent liest sie bei jeder Frage mit, bis du sie entfernst.</p>
       <div className="studio-actions">
         <button type="button" className="send" disabled={reading} onClick={() => input.current?.click()}>{reading ? (progress || 'Wird gelesen …') : 'Dateien auswählen'}</button>
         <button type="button" className="secondary" onClick={onDateimanager}>Dateimanager öffnen</button>
       </div>
       <input ref={input} type="file" hidden multiple accept={ACCEPT} onChange={event => upload(event.target.files)} />
-      <small>Text, Code, PDF, Word, CSV, JSON, HTML · Bilder (JARVIS beschreibt sie) · Audio und Video (JARVIS schreibt sie ab) · bis 250 MB · höchstens 6 Dateien</small>
+      <small>Text, Code, PDF, Word, CSV, JSON, HTML · Bilder (Bildbeschreibung) · Audio und Video (Transkription) · bis 250 MB · höchstens 6 Dateien</small>
     </div>
     {studio.attachments.length > 0 && <div className="studio-list" aria-label="Angehängte Dateien">
       {studio.attachments.map(item => <div key={item.id} className="studio-row">
@@ -166,7 +166,7 @@ function Files({ studio, send, notify, onDateimanager }) {
       </div>)}
       <button type="button" className="text-button" onClick={() => send('studio_detach', {})}>Alle entfernen</button>
     </div>}
-    {studio.mode !== 'files' && studio.attachments.length > 0 && <p className="studio-empty">Tipp: Im Modus „Mit Dateien chatten“ antwortet JARVIS nur aus den Dateien.</p>}
+    {studio.mode !== 'files' && studio.attachments.length > 0 && <p className="studio-empty">Tipp: Im Modus „Mit Dateien chatten“ antwortet der Assistent nur aus den Dateien.</p>}
   </>
 }
 
@@ -259,7 +259,7 @@ function Painter({ send }) {
 
 function Tools({ studio, send }) {
   return <>
-    <p className="studio-empty">Hier legst du fest, welche Fähigkeiten JARVIS benutzen darf. Ausgeschaltete Werkzeuge bietet er dem Modell gar nicht erst an.</p>
+    <p className="studio-empty">Hier legst du fest, welche Fähigkeiten der Assistent benutzen darf. Ausgeschaltete Werkzeuge bietet er dem Modell gar nicht erst an.</p>
     <div className="studio-list">
       {studio.tools.map(item => <label key={item.name} className="studio-row studio-toggle">
         <span className="studio-row-main"><strong>{item.label}</strong><span>{item.description}</span></span>
@@ -291,7 +291,7 @@ function MissionPlanner({ send, mission, busy }) {
   const [goal, setGoal] = useState('')
   const active = mission && ['planning', 'running', 'summarizing'].includes(mission.phase)
   return <div className="studio-form">
-    <p className="studio-empty">Gib JARVIS einen größeren Auftrag. Er plant selbst die Schritte und arbeitet sie mit allen Werkzeugen nacheinander ab. Per Stimme: „Plane und erledige: …“</p>
+    <p className="studio-empty">Gib dem Assistenten einen größeren Auftrag. Er plant selbst die Schritte und arbeitet sie mit allen Werkzeugen nacheinander ab. Per Stimme: „Plane und erledige: …“</p>
     <label>Auftrag<textarea rows={3} value={goal} maxLength={1500} placeholder="Zum Beispiel: Recherchiere die drei besten Grafikkarten bis 500 € und schreib einen Vergleich ins Notizbuch."
       onChange={event => setGoal(event.target.value)} /></label>
     <div className="studio-actions">
@@ -322,7 +322,7 @@ function Knowledge({ studio, send, notify }) {
     if (input.current) input.current.value = ''
   }
   return <div className="studio-form">
-    <p className="studio-empty">Lege Wissenssammlungen an, zum Beispiel „Rezepte“ oder „Arbeit“. Im Einsatzmodus „Mit Dateien chatten“ antwortet JARVIS aus der gewählten Sammlung.</p>
+    <p className="studio-empty">Lege Wissenssammlungen an, zum Beispiel „Rezepte“ oder „Arbeit“. Im Einsatzmodus „Mit Dateien chatten“ antwortet der Assistent aus der gewählten Sammlung.</p>
     <div className="studio-actions">
       <select aria-label="Sammlung" value={studio.collection ?? ''} onChange={event => send('studio_collection_select', { collection: event.target.value })}>
         <option value="">– Sammlung wählen –</option>
@@ -354,7 +354,7 @@ function ImageForge({ studio, send, imageBusy }) {
   const [prompt, setPrompt] = useState('')
   const [size, setSize] = useState('1024x1024')
   return <div className="studio-form">
-    <p className="studio-empty">Beschreibe ein Bild. JARVIS nutzt ein lokales Stable Diffusion (WebUI mit --api) oder – falls unter Zugänge hinterlegt – OpenAI. Per Stimme: „Erzeuge ein Bild von …“</p>
+    <p className="studio-empty">Beschreibe ein Bild. Solaris II nutzt ein lokales Stable Diffusion (WebUI mit --api) oder – falls unter Zugänge hinterlegt – OpenAI. Per Stimme: „Erzeuge ein Bild von …“</p>
     <label>Beschreibung<textarea rows={3} value={prompt} maxLength={1500} placeholder="Ein futuristischer Iron-Man-Arbeitsraum bei Nacht, blaue Hologramme, filmisches Licht"
       onChange={event => setPrompt(event.target.value)} /></label>
     <div className="studio-actions">
@@ -375,8 +375,8 @@ function ImageForge({ studio, send, imageBusy }) {
 function Schedule({ studio, send }) {
   const [form, setForm] = useState({ title: '', prompt: '', at: '', interval: '' })
   return <div className="studio-form">
-    <p className="studio-empty">Lass JARVIS zu einer Uhrzeit oder regelmäßig etwas tun, zum Beispiel jeden Morgen um 8 Uhr ein Briefing. Per Stimme: „Erinnere mich jeden Tag um 8 Uhr an …“</p>
-    <label>Was soll JARVIS tun?<input value={form.prompt} maxLength={2000} placeholder="Gib mir das Morgen-Briefing" onChange={event => setForm({ ...form, prompt: event.target.value })} /></label>
+    <p className="studio-empty">Lass den Assistenten zu einer Uhrzeit oder regelmäßig etwas tun, zum Beispiel jeden Morgen um 8 Uhr ein Briefing. Per Stimme: „Erinnere mich jeden Tag um 8 Uhr an …“</p>
+    <label>Was soll der Assistent tun?<input value={form.prompt} maxLength={2000} placeholder="Gib mir das Morgen-Briefing" onChange={event => setForm({ ...form, prompt: event.target.value })} /></label>
     <div className="studio-actions">
       <label className="studio-inline">Wann<input type="datetime-local" value={form.at} onChange={event => setForm({ ...form, at: event.target.value })} /></label>
       <label className="studio-inline">Wiederholen<select value={form.interval} onChange={event => setForm({ ...form, interval: event.target.value })}>
@@ -414,13 +414,13 @@ function Tune({ studio, send }) {
       <label className="studio-inline"><input type="checkbox" checked={settings.rough ?? false} onChange={event => update({ rough: event.target.checked })} /> Derbe Sprache und Fluchen erlaubt</label>
       <label className="studio-inline"><input type="checkbox" checked={settings.flirt ?? false} onChange={event => update({ flirt: event.target.checked })} /> Charmant zurückflirten</label>
     </div>
-    <small className="studio-empty">Bei Beleidigungen kontert JARVIS je nach Charakter, das Auge reagiert gereizt. Explizite sexuelle Inhalte und schädliche Hilfe bleiben ausgeschlossen.</small>
+    <small className="studio-empty">Bei Beleidigungen kontert der Assistent je nach Charakter, das Auge reagiert gereizt. Explizite sexuelle Inhalte und schädliche Hilfe bleiben ausgeschlossen.</small>
     <h3 className="studio-subtitle">Antworten</h3>
     <label>Antwortlänge<select value={settings.length} onChange={event => update({ length: event.target.value })}>
       <option value="kurz">Kurz und knapp</option><option value="normal">Normal</option><option value="ausfuehrlich">Ausführlich</option></select></label>
     <label>Gedächtnistiefe im Gespräch: {settings.depth} Wortwechsel
       <input type="range" min="1" max="10" value={settings.depth} onChange={event => update({ depth: Number(event.target.value) })} />
-      <small>Mehr = JARVIS erinnert sich an mehr vom laufenden Gespräch, antwortet aber etwas langsamer.</small></label>
+      <small>Mehr = Der Assistent erinnert sich an mehr vom laufenden Gespräch, antwortet aber etwas langsamer.</small></label>
     <label>Kreativität im normalen Dialog: {settings.creativity == null ? 'Standard' : Number(settings.creativity).toFixed(1)}
       <input type="range" min="0" max="1.5" step="0.1" value={settings.creativity ?? 0.2} onChange={event => update({ creativity: Number(event.target.value) })} />
       <button type="button" className="text-button" onClick={() => update({ creativity: null })}>Auf Standard</button></label>
@@ -505,7 +505,7 @@ function CameraEye({ send, camera }) {
     send('studio_camera', { data: data.split(',', 2)[1], question })
   }
   return <div className="studio-form">
-    <p className="studio-empty">JARVIS schaut durch deine Webcam und beschreibt, was er sieht – oder beantwortet eine Frage dazu. Das Bild wird nur lokal mit dem Vision-Modell ausgewertet.</p>
+    <p className="studio-empty">Der Assistent schaut durch deine Webcam und beschreibt, was er sieht – oder beantwortet eine Frage dazu. Das Bild wird nur lokal mit dem Vision-Modell ausgewertet.</p>
     <video ref={video} className="studio-video" muted playsInline />
     {error && <p className="studio-notice error">{error}</p>}
     <div className="studio-actions">

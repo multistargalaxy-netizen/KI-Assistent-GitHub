@@ -62,11 +62,7 @@ function useBranding(name) {
       return
     }
     applied.current = name
-    if (isDefaultName(name)) {
-      document.title = 'J.A.R.V.I.S.'
-      return
-    }
-    document.title = name
+    document.title = 'Solaris II · ' + name
     // Großschreibung nur, wo der ganze Text groß ist (Überschriften); im Satz der Name wie eingegeben.
     const swap = text => text.replace(NAME_PATTERN, () => text === text.toUpperCase() ? name.toUpperCase() : name)
       // „Sir“ gibt es nicht mehr – auch nicht in fest eingebauten Texten.
@@ -121,7 +117,7 @@ function themeColorOf(logo, farbe) {
 
 function identityFrom(event, previous = {}) {
   return {
-    name: event.name || 'Assistent',
+    name: isDefaultName(event.name) ? 'Talos' : event.name,
     person: event.person || previous.person || 'owner',
     chosen: event.chosen !== false,
     logo: event.logo || 'auge',
@@ -414,7 +410,7 @@ function loadFavorites() {
 }
 // Alte Namen bleiben in der Suche auffindbar
 const OLD_NAMES = { 'vision:': 'optical sensor', 'memory:': 'memory vault gedächtnis', 'mcp:': 'mcp extensions', 'voice:': 'security voice voice-lock stimmprobe',
-  'forge:': 'jarvis forge wunschliste baumeister', 'syscore:model': 'neuralkern ollama modelle', 'werkzeuge:tools': 'systeme plugins', 'blueprint:': 'blueprint viewer',
+  'forge:': 'talos solaris forge wunschliste baumeister', 'syscore:model': 'neuralkern ollama modelle', 'werkzeuge:tools': 'systeme plugins', 'blueprint:': 'blueprint viewer',
   'studio:modes': 'einsatzmodus', 'studio:files': 'datenkapseln', 'studio:chats': 'logbuch', 'lab:images': 'bildschmiede', 'lab:draw': 'holo-skizze',
   'wissen:translate': 'sprachmatrix', 'werkzeuge:camera': 'kamera-auge', 'automatik:schedule': 'zeitplaner', 'werkzeuge:transkript': 'transkribierer',
   'werkzeuge:canvas': 'html canvas', 'settings:model': 'ki-modell gehirn', 'settings:appearance': 'oberfläche module' }
@@ -464,7 +460,7 @@ const SEARCH_ENTRIES = MENU_ENTRIES.filter(entry => entry.tab !== 'hud').map((en
 function ScreenPicker({ screens, onMove, compact = false }) {
   if (!screens.length) return null
   const current = screens.find(item => item.current)
-  return <label className={compact ? 'screen-pick compact' : 'screen-pick'} title="Auf welchem Bildschirm JARVIS angezeigt wird">
+  return <label className={compact ? 'screen-pick compact' : 'screen-pick'} title="Auf welchem Bildschirm Solaris II angezeigt wird">
     <span>Bildschirm</span>
     <select value={current?.id ?? ''} onChange={event => onMove(event.target.value)}>
       {!current && <option value="">–</option>}
@@ -662,7 +658,7 @@ function Approval({ request, decide, autonomousControl, voicePhase }) {
         autonomousControl ? 'AUTONOMOUS TASK' : 'AKTIONSFREIGABE'}</span><span>{remaining} s</span></div>
       <h2 id="approval-title">Freigabe erforderlich</h2>
       <p>{request.label}</p>
-      {voicePhase === 'speaking' && <p className="approval-voice" role="status">JARVIS liest die Freigabe vor …</p>}
+      {voicePhase === 'speaking' && <p className="approval-voice" role="status">Die Freigabe wird vorgelesen …</p>}
       {voicePhase === 'listening' && <p className="approval-voice" role="status">Mikrofon offen – sagen Sie „Ja“ oder „Nein“.</p>}
       {request.preview && <ScanImage scan={request.preview} approval />}
       <dl className="arguments">
@@ -1223,7 +1219,7 @@ function App() {
             if (event.phase === 'planning') {
               setForgeNotice('')
               setForgeRoute(previous => previous?.target === 'project' ? previous : { target: 'project', kind: null })
-              setStudioNotice({ text: 'JARVIS baut im Hintergrund. Fortschritt: „Öffne die Werkstatt“.' })
+              setStudioNotice({ text: 'Der Baumeister arbeitet im Hintergrund. Fortschritt: „Öffne die Werkstatt“.' })
             }
             setForge(previous => previous.id === event.id ? { ...previous, ...event } : event)
             break
@@ -1237,7 +1233,7 @@ function App() {
           case 'evolve_state':
             if (event.phase === 'planning') {
               setForgeNotice(''); setForgeRoute({ target: 'ability', kind: null })
-              setStudioNotice({ text: 'JARVIS arbeitet im Hintergrund an sich selbst. Fortschritt: „Öffne die Werkstatt“.' })
+              setStudioNotice({ text: 'Solaris II bereitet die Änderung im Hintergrund vor. Fortschritt: „Öffne die Werkstatt“.' })
             }
             if (event.phase === 'ready' && socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify({ type: 'befehle_list' }))
             setEvolve(event)
@@ -1449,7 +1445,7 @@ function App() {
     ...Object.values(moduleWork),
   ])
   const phase = voice.paused ? 'Ansage pausiert' : voice.phase === 'conversation' ? 'Folgegespräch' : voice.phase === 'recording' ? 'Mikrofon' :
-    voice.phase === 'speaking' && !voice.muted ? 'JARVIS spricht' : irritation ? 'Leicht verstimmt' :
+    voice.phase === 'speaking' && !voice.muted ? 'Sprachausgabe läuft' : irritation ? 'Leicht verstimmt' :
     curiosity?.learning ? 'Lernt im Ruhemodus' : connected ? 'Bereitschaft' : 'Offline'
   const learning = Boolean(curiosity?.learning)
   // Ruhemodus: zurück zur Startseite, das zuletzt Geöffnete bleibt als Knopf unter dem Auge
@@ -1592,12 +1588,12 @@ function App() {
                         <ScreenPicker screens={screens} onMove={moveScreen} />
                         <button type="button" className="secondary" onClick={openNamePicker}>Name des Assistenten ändern …</button>
                         {autoZoom && <button type="button" className="secondary" role="switch" aria-checked={autoZoom.enabled}
-                          title="Auf Bildschirmen mit höherer Auflösung (z. B. 4K-Fernseher) vergrößert JARVIS sich automatisch, damit er gleich groß wirkt."
+                          title="Auf Bildschirmen mit höherer Auflösung (z. B. 4K-Fernseher) passt Solaris II die Anzeigegröße automatisch an."
                           onClick={async () => setAutoZoom(await window.pywebview?.api?.autozoom?.(!autoZoom.enabled))}>
                           <span className={'led ' + (autoZoom.enabled ? 'online' : '')} aria-hidden="true" />
                           Größe an Bildschirm anpassen{autoZoom.enabled && autoZoom.zoom > 1.01 ? ` (gerade ${Math.round(autoZoom.zoom * 100)} %)` : ''}
                         </button>}
-                        <p className="hand-status">Du kannst auch sagen: „Jarvis, wechsel auf den Fernseher“, „… auf den linken Bildschirm“, „… auf Monitor 2“
+                        <p className="hand-status">Du kannst auch sagen: „Wechsel auf den Fernseher“, „… auf den linken Bildschirm“, „… auf Monitor 2“
                           oder fragen „Auf welchem Bildschirm bist du?“</p>
                       </div>}
                       <div className="hud-switches">
@@ -1608,7 +1604,7 @@ function App() {
                               <option key={value} value={String(value)}>{label}</option>)}
                           </select>
                         </label>}
-                        {uiScale?.restart && <p className="hand-status" role="status">JARVIS startet neu, um die neue Größe zu übernehmen …</p>}
+                        {uiScale?.restart && <p className="hand-status" role="status">Solaris II startet neu, um die neue Größe zu übernehmen …</p>}
                         <button type="button" className="secondary" role="switch" aria-checked={Boolean(curiosity?.enabled)} disabled={!curiosity}
                           title="Lernt im Ruhemodus selbstständig aus öffentlichen Quellen und speichert belegte Erkenntnisse im Gedächtnis."
                           onClick={() => send('curiosity_set', { active: !curiosity?.enabled })}>

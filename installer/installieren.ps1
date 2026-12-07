@@ -1,4 +1,4 @@
-﻿# KI-Assistent – Installation aus dem GitHub-Quellcode.
+﻿# Solaris II – Installation aus dem GitHub-Quellcode.
 # Lädt alles Nötige in den eigenen Ordner (nichts wird systemweit installiert, außer ggf. WebView2).
 # Kann jederzeit erneut gestartet werden: fertige Schritte werden übersprungen, Fehlendes wird ergänzt.
 param(
@@ -147,7 +147,7 @@ function Zeige-Fenster([string]$Titel, [string]$Text, [string]$Ja, [string]$Nein
         $blau = [System.Drawing.Color]::FromArgb(63, 169, 255)
         $orange = [System.Drawing.Color]::FromArgb(255, 106, 42)
         $form = New-Object System.Windows.Forms.Form
-        $form.Text = 'KI-Assistent – Installation'
+        $form.Text = 'Solaris II – Installation'
         $form.ClientSize = New-Object System.Drawing.Size(560, 600)
         $form.StartPosition = 'CenterScreen'
         $form.FormBorderStyle = 'FixedDialog'
@@ -230,7 +230,7 @@ function Zeige-Fenster([string]$Titel, [string]$Text, [string]$Ja, [string]$Nein
 
 Write-Host ''
 Write-Host "  $Team" -ForegroundColor DarkYellow
-$willkommen = "Schön, dass Sie da sind!`n`nGleich wird Ihr persönlicher KI-Assistent eingerichtet: Programm, Oberfläche, " +
+$willkommen = "Schön, dass Sie da sind!`n`nGleich wird Solaris II eingerichtet: Programm, Oberfläche, " +
               "Denkmodell, Spracherkennung und Stimmen. Das dauert je nach Internet 15 bis 60 Minuten. " +
               "Alles landet in diesem Ordner – nichts wird systemweit verstellt."
 if (-not (Zeige-Fenster 'Willkommen!' $willkommen 'Installation starten' 'Abbrechen')) {
@@ -243,7 +243,7 @@ if (-not (Zeige-Fenster 'Willkommen!' $willkommen 'Installation starten' 'Abbrec
 $current = 0
 try {
     Write-Host ''
-    Write-Host '  KI-Assistent wird eingerichtet. Das dauert beim ersten Mal 15 bis 60 Minuten,' -ForegroundColor White
+    Write-Host '  Solaris II wird eingerichtet. Das dauert beim ersten Mal 15 bis 60 Minuten,' -ForegroundColor White
     Write-Host '  je nach Internet (insgesamt mehrere Gigabyte). Alles landet in diesem Ordner.' -ForegroundColor White
 
     # Freier Platz auf dem Installationslaufwerk

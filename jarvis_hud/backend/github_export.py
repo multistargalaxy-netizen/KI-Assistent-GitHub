@@ -97,10 +97,10 @@ if not exist "jarvis_hud\\Python\\pythonw.exe" (
 start "" "%~dp0jarvis_hud\\Python\\pythonw.exe" -B "%~dp0run_jarvis.py" %*
 """
 
-README = """# KI-Assistent
+README = """# Solaris II
 
-Ein lokaler KI-Assistent für Windows im HUD-Stil. Er läuft komplett auf Ihrem eigenen PC,
-hört auf Ihre Stimme, antwortet mit eigener Stimme und lernt dazu.
+Solaris II ist ein lokaler KI-Assistent für Windows. Der Assistent heißt standardmäßig Talos.
+Er hört auf Ihre Stimme, antwortet mit eigener Stimme und lernt dazu.
 
 Entwickelt von **Team Roland und Kati**.
 
@@ -135,7 +135,7 @@ Ab 24 GB Grafikspeicher lädt der Installer automatisch das große, klügere Den
 
 Diese Anleitung gibt es auch als **`Anleitung.txt`** im Ordner.
 
-1. Oben auf **Code → Download ZIP** klicken.
+1. Öffnen Sie die [aktuelle Version auf GitHub](https://github.com/multistargalaxy-netizen/Solaris-II/releases/latest) und laden Sie die ZIP herunter.
 2. Die ZIP in einen Ordner mit genug Platz **entpacken**, z. B. `D:\\KI-Assistent`
    (am besten ohne Umlaute und Sonderzeichen im Pfad).
 3. **`Installieren.bat`** doppelklicken.
@@ -178,8 +178,7 @@ Alles lässt sich später unter **Einstellungen** ändern.
 
 ## Aktualisieren
 
-Neue ZIP herunterladen, in denselben Ordner entpacken und die alten Dateien überschreiben.
-Danach `Installieren.bat` noch einmal starten – das geht schnell, weil nur Fehlendes ergänzt wird.
+Die Desktop-App prüft beim Start automatisch auf Updates. Sie können auch unter **Einstellungen → Update** danach suchen.
 Ihre Daten (Gespräche, Gedächtnis, Stimme) liegen im Unterordner `.runtime` und bleiben erhalten.
 
 ## Entfernen

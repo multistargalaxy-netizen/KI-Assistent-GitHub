@@ -88,7 +88,7 @@ export default function MemoryPanel({ connected, ready, facts, status, error, re
         <div className="memory-body">
           <form onSubmit={event => { event.preventDefault(); send('memory_folder', { path: folder }) }}>
             <label htmlFor="vault-folder">Windows-Ordner</label>
-            <input id="vault-folder" value={folder} onChange={event => setFolder(event.target.value)} placeholder="C:\JARVIS\Dokumente" maxLength={1024} />
+            <input id="vault-folder" value={folder} onChange={event => setFolder(event.target.value)} placeholder="C:\Solaris II\Dokumente" maxLength={1024} />
             <div className="memory-actions">
               <button type="submit" className="secondary" disabled={!connected || !folder.trim()}>Ordner übernehmen</button>
               {status?.folder && <button type="button" className="secondary" disabled={!connected}
