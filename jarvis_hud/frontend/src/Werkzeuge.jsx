@@ -517,10 +517,48 @@ function Ordner({ wz, send, busy }) {
 }
 
 // ---------------------------------------------------------------- E · Sicherung
+function SicherungWiederherstellenDialog({ pfad, onClose, onRestore }) {
+  const dialog = useRef(null)
+  const [verbindungsfehler, setVerbindungsfehler] = useState(false)
+  useEffect(() => {
+    const element = dialog.current
+    if (element && !element.open) element.showModal()
+  }, [])
+
+  const schliessen = () => {
+    dialog.current.close()
+    onClose()
+  }
+
+  const einspielen = () => {
+    if (onRestore()) schliessen()
+    else setVerbindungsfehler(true)
+  }
+
+  return <dialog ref={dialog} className="zj-modal wz-sicherung-dialog" aria-labelledby="wz-sicherung-titel"
+    aria-describedby="wz-sicherung-hinweis" onCancel={event => {
+      event.preventDefault()
+      schliessen()
+    }}>
+    <h2 id="wz-sicherung-titel">Sicherung wiederherstellen?</h2>
+    <p className="wz-sicherung-pfad">{pfad}</p>
+    <p id="wz-sicherung-hinweis">
+      Talos sichert zuerst deine aktuellen Daten. Danach überschreiben die Daten aus der ZIP die entsprechenden Einträge.
+      Starte Talos nach der Erfolgsmeldung neu.
+    </p>
+    {verbindungsfehler && <p role="alert">Talos ist gerade nicht verbunden. Versuche es gleich noch einmal.</p>}
+    <div className="studio-actions">
+      <button type="button" className="secondary" autoFocus onClick={schliessen}>Abbrechen</button>
+      <button type="button" className="zj-knopf" onClick={einspielen}>Sicherung einspielen</button>
+    </div>
+  </dialog>
+}
+
 function Sicherung({ wz, send }) {
   const data = wz.sicherung ?? {}
   const [secrets, setSecrets] = useState(false)
   const [path, setPath] = useState('')
+  const [wiederherstellen, setWiederherstellen] = useState(null)
   useEffect(() => { send('wz_sicherungen', {}) }, [])
   return <div className="wz">
     <p className="studio-empty">Sichert Gespräche, Gedächtnis, Wissensarchiv, Stimmen-Einstellungen, Agenten und alle Einstellungen in eine ZIP-Datei (Dokumente\Solaris-Sicherungen). Die großen KI-Modelle werden nicht gesichert – die lädt der Installer neu.</p>
@@ -530,12 +568,19 @@ function Sicherung({ wz, send }) {
     <div className="studio-list">{(data.liste ?? []).length === 0 && <p className="studio-empty">Noch keine Sicherungen.</p>}
       {(data.liste ?? []).map(item => <div key={item.pfad} className="studio-row">
         <div className="studio-row-main"><strong>{item.name}</strong><span>{size(item.groesse)} · {date(item.zeit)}</span></div>
-        <div className="studio-row-tools"><button type="button" className="text-button" onClick={() => confirm('Diese Sicherung einspielen? Der aktuelle Stand wird vorher automatisch gesichert. Danach Solaris neu starten.') && send('wz_wiederherstellen', { pfad: item.pfad })}>Wiederherstellen</button>
+        <div className="studio-row-tools"><button type="button" className="text-button" onClick={() => setWiederherstellen(item.pfad)}>Wiederherstellen</button>
           <button type="button" className="text-button" onClick={() => confirm('Diese Sicherung löschen? Sie kommt in den Papierkorb.') && send('wz_sicherung_loeschen', { pfad: item.pfad })}>Löschen</button></div>
       </div>)}</div>
-    <form className="studio-actions" onSubmit={event => { event.preventDefault(); if (confirm('Diese Sicherung einspielen?')) send('wz_wiederherstellen', { pfad: path }) }}>
+    <form className="studio-actions" onSubmit={event => {
+      event.preventDefault()
+      if (path.trim()) setWiederherstellen(path.trim())
+    }}>
       <input className="wz-grow" value={path} onChange={event => setPath(event.target.value)} placeholder="Andere Sicherung: vollständiger Pfad zur ZIP-Datei" />
-      <button type="submit" className="secondary" disabled={!path.trim()}>Einspielen</button></form>
+      <button type="submit" className="secondary" disabled={!path.trim()}>Einspielen</button>
+    </form>
+    {wiederherstellen && <SicherungWiederherstellenDialog pfad={wiederherstellen}
+      onClose={() => setWiederherstellen(null)}
+      onRestore={() => send('wz_wiederherstellen', { pfad: wiederherstellen })} />}
   </div>
 }
 

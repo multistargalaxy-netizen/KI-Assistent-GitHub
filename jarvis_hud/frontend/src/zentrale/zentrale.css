@@ -385,6 +385,14 @@
 .zj .zj-modal .arguments dd { margin: 0; }
 .zj .zj-modal .arguments pre { color: inherit; }
 .zj .zj-modal.wz-update-fenster { display: grid; gap: 12px; }
+.zj .zj-modal.wz-sicherung-dialog[open] { display: grid; gap: 12px; }
+.zj .wz-sicherung-dialog p { margin: 0; }
+.zj .wz-sicherung-dialog .wz-sicherung-pfad {
+  padding: 8px 12px; overflow-wrap: anywhere;
+  border: 1px solid var(--zj-rand); border-radius: var(--zj-radius-klein);
+  background: var(--zj-flaeche);
+}
+.zj .wz-sicherung-dialog .studio-actions { justify-content: flex-end; }
 .zj .zj-modal.v1-search { --zj-modal-breite: 46rem; display: grid; gap: 12px; }
 .zj .v1-search input { width: 100%; }
 .zj .v1-search ul { display: grid; gap: 4px; max-height: 48dvh; margin: 0; padding: 0; overflow: auto; list-style: none; }
