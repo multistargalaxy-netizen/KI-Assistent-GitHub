@@ -374,22 +374,35 @@ try {
     $current = 9; Schritt 9 'Ollama und Denkmodell'
     $ollamaDir = Join-Path $Root 'Ollama\program'
     $ollama = Join-Path $ollamaDir 'ollama.exe'
-    if (-not (Test-Path $ollama)) {
+    $ollamaFehlt = -not (Test-Path -LiteralPath $ollama)
+    $ollamaZuAlt = $false
+    if (-not $ollamaFehlt -and $vram -lt 22000 -and -not $OhneDenkmodell) {
+        # Qwen3-VL benötigt mindestens Ollama 0.12.7.
+        $ausgabe = & {
+            $ErrorActionPreference = 'Continue'
+            & $ollama --version 2>&1 | Out-String
+        }
+        $version = [regex]::Match($ausgabe, '(?i)client version is (\d+\.\d+\.\d+)')
+        if (-not $version.Success) {
+            $version = [regex]::Match($ausgabe, '(?i)ollama version(?: is)?\s+v?(\d+\.\d+\.\d+)')
+        }
+        $ollamaZuAlt = $version.Success -and [version]$version.Groups[1].Value -lt [version]'0.12.7'
+    }
+    if ($ollamaFehlt -or $ollamaZuAlt) {
         $zip = Join-Path $Temp 'ollama.zip'
         Laden 'https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip' $zip
-        Entpacken $zip $ollamaDir
+        Expand-Archive -Path $zip -DestinationPath $ollamaDir -Force
     }
-    # Modelle passend zur Grafikkarte: große Karten bekommen die 32B-Modelle, kleinere die 7B/3B-Versionen.
+    # Modelle passend zum Grafikspeicher auswählen.
     if ($vram -ge 22000) {
         $models = [ordered]@{
             chat = @{ name = 'qwen2.5:32b'; reserveGiB = 20 }; coder = @{ name = 'qwen2.5-coder:32b'; reserveGiB = 21 }
-            vision = @{ name = 'qwen2.5vl'; reserveGiB = 7 }; embeddings = @{ name = 'nomic-embed-text'; reserveGiB = 0.5 } }
+            vision = @{ name = 'qwen2.5vl:7b'; reserveGiB = 7 }; embeddings = @{ name = 'nomic-embed-text'; reserveGiB = 0.5 } }
     } else {
         $models = [ordered]@{
             chat = @{ name = 'qwen2.5:7b'; reserveGiB = 5 }; coder = @{ name = 'qwen2.5-coder:7b'; reserveGiB = 5 }
-            vision = @{ name = 'qwen2.5vl:3b'; reserveGiB = 4 }; embeddings = @{ name = 'nomic-embed-text'; reserveGiB = 0.5 } }
+            vision = @{ name = 'qwen3-vl:2b'; reserveGiB = 4 }; embeddings = @{ name = 'nomic-embed-text'; reserveGiB = 0.5 } }
     }
-    [IO.File]::WriteAllText((Join-Path $Hud 'ollama_models.json'), ($models | ConvertTo-Json -Depth 3))
     if (-not $OhneDenkmodell) {
         # Eigener Ollama-Dienst auf einem freien Anschluss, damit die Modelle sicher in diesem Ordner landen.
         $env:OLLAMA_MODELS = Join-Path $Root 'OllamaModels'
@@ -413,6 +426,7 @@ try {
             }
         } finally { Stop-Process -Id $service.Id -Force -ErrorAction SilentlyContinue }
     }
+    [IO.File]::WriteAllText((Join-Path $Hud 'ollama_models.json'), ($models | ConvertTo-Json -Depth 3))
     Fertig 'Ollama bereit'
 
     # ------------------------------------------------------------------ 10. Stimmen und Spracherkennung

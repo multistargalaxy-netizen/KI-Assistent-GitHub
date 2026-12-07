@@ -83,7 +83,7 @@ class VisionEngine:
                 response.raise_for_status()
         except httpx.HTTPStatusError as error:
             if error.response.status_code == 404:
-                raise RuntimeError("Das Vision-Modell fehlt. Einmalig ollama pull qwen2.5vl ausführen.") from error
+                raise RuntimeError(f"Das Bildmodell {MODEL} fehlt. Bitte den Talos-Installer erneut ausführen.") from error
             raise RuntimeError("Ollama konnte das Vision-Modell nicht ausführen.") from error
         except httpx.RequestError as error:
             raise RuntimeError("Der lokale Ollama-Vision-Dienst ist nicht erreichbar oder antwortet zu langsam.") from error

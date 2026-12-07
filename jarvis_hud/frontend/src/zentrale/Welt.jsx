@@ -82,7 +82,7 @@ export default function Welt({ daten, send }) {
       const map = L.map(karteBox.current, { zoomControl: false, worldCopyJump: true, minZoom: 2, maxZoom: 19, attributionControl: true })
       map.attributionControl.setPrefix(false)
       grundkarten.current = {
-        karte: L.tileLayer('/welt/karte/karte/{z}/{x}/{y}', { maxZoom: 19, className: 'zw-osm', attribution: '© OpenStreetMap-Mitwirkende' }),
+        karte: L.tileLayer('/welt/karte/karte/{z}/{x}/{y}', { maxZoom: 19, className: 'zw-osm', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap-Mitwirkende</a>' }),
         satellit: L.tileLayer('/welt/karte/satellit/{z}/{x}/{y}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Satellit: Esri, Maxar, Earthstar Geographics' }),
         beschriftung: L.tileLayer('/welt/karte/beschriftung/{z}/{x}/{y}', { maxZoom: 19, maxNativeZoom: 18, pane: 'overlayPane' }),
       }

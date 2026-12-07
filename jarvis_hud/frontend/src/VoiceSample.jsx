@@ -74,6 +74,7 @@ export default function VoiceSample({ settings, live, send }) {
   const seconds = live?.phase === 'recording' ? live.seconds : null
   return <section className="voice-sample" aria-labelledby="voice-sample-title">
     <h3 id="voice-sample-title">Custom Voice Clone (XTTS-v2)</h3>
+    <p>XTTS-v2 und die damit erzeugte Sprachausgabe sind nur für nicht-kommerzielle Nutzung vorgesehen.</p>
     <p>Status: {settings?.clone_ready ? 'bereit' : hasSample ? (settings?.clone_sample ? 'Probe vorhanden' : 'Probe ungültig') : 'keine Stimmprobe'}
       {settings?.profile === 'clone' && ' · aktiv'}</p>
     {!recording && settings?.sample_text && <div className="voice-sample-live">

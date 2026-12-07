@@ -26,7 +26,7 @@ export default function OpticalSensor({ status, scan, watched, windows, connecte
       <div className="optical-body">
         {scan && <ScanImage scan={scan} />}
         {watched && <p className="optical-context">Kontext · {watched.title}</p>}
-        {status === 'missing' && <p className="optical-context"><code>ollama pull qwen2.5vl</code></p>}
+        {status === 'missing' && <p className="optical-context">Starte den Installer erneut, um das Bildmodell nachzuladen.</p>}
         <div className="optical-controls">
           <button type="button" className="secondary" disabled={!connected} aria-expanded={selecting} onClick={() => {
             if (!selecting) send('vision_windows')

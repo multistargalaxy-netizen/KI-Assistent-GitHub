@@ -109,6 +109,6 @@ Entwickelt von **Team Roland und Kati**.
 
 ## Lizenzen
 
-Basiert auf PyGPT (MIT-Lizenz, siehe `LICENSE`). Die geladenen Modelle haben eigene Lizenzen,
-u. a. Whisper (MIT), Piper-Stimmen, Kokoro (Apache 2.0), Qwen (Qwen-Lizenz) und
-XTTS-v2 (Coqui Public Model License – nur nicht-kommerzielle Nutzung).
+Der Lizenztext für PyGPT liegt in [LICENSE](LICENSE). Die [Lizenzübersicht](jarvis_hud/LIZENZEN.md)
+nennt die mitgelieferten Komponenten, Quellen und Lizenzen der einzelnen Modelle und Stimmen.
+Das optionale Stimmenklonen mit XTTS-v2 und seine Sprachausgabe sind auf nicht-kommerzielle Nutzung beschränkt.

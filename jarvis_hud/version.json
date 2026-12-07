@@ -1,10 +1,10 @@
 {
-  "version": "2.1.4",
+  "version": "2.1.5",
   "repo": "multistargalaxy-netizen/KI-Assistent-GitHub",
   "branch": "main",
   "datum": "07.12.2026",
   "distribution": "public",
   "neu": [
-    "Persönliche Sicherungen lassen sich über einen eigenen Solaris-Dialog bestätigen."
+    "Lizenzübersicht ergänzt und Bildmodell für kleinere Rechner auf Qwen3-VL 2B umgestellt."
   ]
 }
