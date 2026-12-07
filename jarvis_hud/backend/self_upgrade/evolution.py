@@ -14,7 +14,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 from forge import generate, safe_path
 from studio.befehle import CONTRACT, check_source, is_command_path
-from runtime_config import ROOT
+from runtime_config import ROOT, require_developer
 
 STORE = ROOT / ".runtime/evolution"
 REPO = STORE / "history.git"
@@ -48,6 +48,7 @@ def git_executable():
 
 
 def git(*args):
+    require_developer()
     return command([git_executable(), "-c", "core.autocrlf=false", f"--git-dir={REPO}", f"--work-tree={ROOT}", *args], cwd=ROOT)
 
 
@@ -80,6 +81,7 @@ def write(path, data):
 
 
 def checkpoint(paths):
+    require_developer()
     STORE.mkdir(parents=True, exist_ok=True)
     if not REPO.is_dir():
         command([git_executable(), "init", "--quiet", "--bare", str(REPO)], cwd=ROOT)
@@ -95,6 +97,7 @@ def checkpoint(paths):
 
 
 def apply_upgrade(patch, original, staged_dist=None):
+    require_developer()
     index = Path("frontend/dist/index.html")
     paths = list(patch)
     artifacts = {}
@@ -132,6 +135,7 @@ def apply_upgrade(patch, original, staged_dist=None):
 
 
 def undo():
+    require_developer()
     state = json.loads(LAST.read_bytes())
     commit = state["commit"]
     if not re.fullmatch(r"[a-f0-9]{40,64}", commit):
@@ -191,6 +195,7 @@ def stage_frontend(stage, patch):
 
 
 async def self_evolve_system(session, args, fix_path=None, tests=None):
+    require_developer()
     if LOCK.locked():
         return "Ein Selbst-Upgrade läuft bereits."
     async with LOCK:
@@ -267,6 +272,7 @@ async def self_evolve_system(session, args, fix_path=None, tests=None):
         return await _install(session, patch, before, snapshot, steps, fix_path, tests)
 
 async def undo_upgrade(session):
+    require_developer()
     async with LOCK:
         if not LAST.is_file():
             raise ValueError("Es gibt kein rückgängig machbares Upgrade.")
@@ -363,6 +369,7 @@ async def _install(session, patch, before, snapshot, steps, fix_path=None, tests
 
 async def prepare(builder, description):
     """Fähigkeit im Hintergrund vorbereiten (bauen und prüfen), aber NICHT einbauen."""
+    require_developer()
     from baumeister import build as external_build
     async def progress(_text):
         return None
@@ -382,6 +389,7 @@ async def prepare(builder, description):
 
 async def install_prepared(session, prepared):
     """Eine vorbereitete Fähigkeit einbauen – nur wenn sich die betroffenen Dateien seitdem nicht geändert haben."""
+    require_developer()
     if LOCK.locked():
         return "Ein Selbst-Upgrade läuft bereits."
     async with LOCK:

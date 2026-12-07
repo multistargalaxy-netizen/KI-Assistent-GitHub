@@ -13,7 +13,7 @@ import ForgePanel, { BuilderCard } from './ForgePanel.jsx'
 import VoiceOnboarding, { Readout, ShutdownConfirm } from './VoiceOnboarding.jsx'
 import WorkspacePanel from './WorkspacePanel.jsx'
 import StudioPanel, { STUDIO_SECTIONS, StudioStatus, uploadFile } from './StudioPanel.jsx'
-import { UpdateFenster, UpdatePanel } from './Werkzeuge.jsx'
+import { EntwicklerVorschlag, UpdateFenster, UpdatePanel } from './Werkzeuge.jsx'
 import { useUiSprache } from './Werkzeuge.jsx'
 import { installSelectSkin } from './selectSkin.js'
 import Zentrale from './zentrale/Zentrale.jsx'
@@ -397,7 +397,7 @@ const AREAS = [
     ['verbindungen', 'access', 'Zugänge'], ['mcp', null, 'Erweiterungen']]],
   ['system', 'System', 'syscore', [['settings', 'model', 'KI-Anbieter'], ['syscore', 'model', 'Lokale Modelle'], ['settings', 'audio', 'Stimme & Audio'],
     ['voice', null, 'Sicherheit & Stimmerkennung'], ['settings', 'appearance', 'Aussehen'], ['syscore', 'sprache', 'Sprache'], ['syscore', 'profile', 'Profile'],
-    ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['syscore', 'sprachbefehle', 'Sprachbefehle'], ['syscore', 'startdiagnose', 'Startdiagnose'], ['syscore', 'sicherheit', 'Sicherheit'], ['settings', 'update', 'Update'], ['forge', null, 'Selbst-Upgrade']]],
+    ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['syscore', 'sprachbefehle', 'Sprachbefehle'], ['syscore', 'startdiagnose', 'Startdiagnose'], ['syscore', 'sicherheit', 'Sicherheit'], ['settings', 'update', 'Update'], ['forge', null, 'Entwicklung & Vorschläge']]],
 ]
 const MENU_ENTRIES = AREAS.flatMap(([area, areaLabel, icon, items]) => items.map(([tab, section, label]) =>
   ({ key: tab + ':' + (section ?? ''), area, areaLabel, icon, tab, section, label })))
@@ -502,7 +502,7 @@ function searchHits(query) {
     .sort((x, y) => y[1] - x[1]).map(([entry]) => entry)
 }
 
-function CommandSearch({ open, onClose, onPick, onAsk, onWish, name = 'Solaris' }) {
+function CommandSearch({ open, onClose, onPick, onAsk, onWish, entwicklerModus, name = 'Solaris' }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const field = useRef(null)
@@ -542,8 +542,9 @@ function CommandSearch({ open, onClose, onPick, onAsk, onWish, name = 'Solaris' 
       </ul>
       {text && <div className="v1-search-more">
         <button type="button" className="secondary" onClick={() => { onAsk(text); onClose() }}>{name} fragen: „{text}“</button>
-        <button type="button" className="text-button" title="Kommt auf die Wunschliste in der Forge. Solaris baut und testet es dort – eingebaut wird erst nach deiner Freigabe."
-          onClick={() => { onWish(text); onClose() }}>Fehlt? {name} soll es bauen</button>
+        <button type="button" className="text-button" onClick={() => { onWish(text); onClose() }}>
+          {entwicklerModus ? 'Auf die Wunschliste' : 'Vorschlag an die Entwickler'}
+        </button>
       </div>}
       <p className="v1-search-hint"><kbd>↑</kbd><kbd>↓</kbd> wählen · <kbd>Enter</kbd> öffnen · <kbd>Esc</kbd> schließen · oder einfach sagen: „Öffne Smart Home“</p>
     </div>
@@ -706,6 +707,7 @@ function App() {
   const [reply, setReply] = useState('')
   const [tools, setTools] = useState(initial.tools)
   const [connected, setConnected] = useState(false)
+  const [entwicklerModus, setEntwicklerModus] = useState(false)
   const [model, setModel] = useState('checking')
   const [localModels, setLocalModels] = useState(null)
   const [brain, setBrain] = useState(null)
@@ -1200,6 +1202,7 @@ function App() {
           case 'desktop_restart_ready': windowAction('restart'); break
           case 'desktop_show': windowAction('show'); break
           case 'forge_notice': setForgeNotice(event.text); break
+          case 'edition_state': setEntwicklerModus(event.entwickler === true); break
           case 'forge_route':
             setForgeRoute({ target: event.target, kind: event.kind ?? null })
             setForgeNotice('')
@@ -1527,7 +1530,7 @@ function App() {
               <div id="panel-studio" role="tabpanel" aria-labelledby={'tab-' + tab} hidden={!STUDIO_GROUPS[tab]}>
                 {STUDIO_GROUPS[tab] && <StudioPanel section={studioSection} studio={studio} send={send} busy={busy}
                   notice={studioNotice} notify={setStudioNotice} active={studioActive} draft={studioDraft} query={studioQuery} translation={translation} mission={mission} imageBusy={imageBusy} camera={camera} onOpened={() => openTab('hud')}
-                   onDateimanager={() => navigate.current?.({ tab: 'werkzeuge', section: 'dateien' })} wz={wz} />}
+                   onDateimanager={() => navigate.current?.({ tab: 'werkzeuge', section: 'dateien' })} entwicklerModus={entwicklerModus} wz={wz} />}
                 {tab === 'syscore' && studioSection === 'startdiagnose' && startReport}
               </div>
               {tab === 'welt' && <div id="panel-welt" role="tabpanel">
@@ -1568,7 +1571,9 @@ function App() {
                         <button type="button" className="secondary" onClick={() => openTab('voice')}>Stimmprobe & Voice-Lock</button>
                       </div>
                     </>}
-                    {settingsSection === 'update' && <UpdatePanel wz={wz} send={send} />}
+                    {settingsSection === 'update' && (entwicklerModus
+                       ? <p>Dies ist der Entwicklerordner. GitHub-Updates werden in einer getrennten Nutzerinstallation eingespielt.</p>
+                       : <UpdatePanel wz={wz} send={send} />)}
                     {settingsSection === 'appearance' && <>
                       <AppearanceColor key={identity.akzentfarbe ?? accent} selected={identity.akzentfarbe} color={accent}
                         disabled={!connected || !identity.loaded || !identity.chosen} onSelect={color => {
@@ -1654,16 +1659,22 @@ function App() {
                 {tab === 'voice' && <VoiceSettings settings={voiceSettings} voice={voice} send={send} sample={voiceSample} identity={identity} studio={studio} />}
               </div>
               <div id="panel-forge" role="tabpanel" aria-labelledby="tab-forge" hidden={tab !== 'forge'}>
-                {tab === 'forge' && <ForgePanel forge={forge} evolve={evolve} notice={forgeNotice} connected={connected} desktop={DESKTOP} send={send}
-                  route={forgeRoute} befehle={befehle} befehlResult={befehlResult} studio={studio} baumeister={baumeister} lernen={lernen} fehler={fehler} />}
+                {tab === 'forge' && (entwicklerModus
+                   ? <ForgePanel forge={forge} evolve={evolve} notice={forgeNotice} connected={connected} desktop={DESKTOP} send={send}
+                    route={forgeRoute} befehle={befehle} befehlResult={befehlResult} studio={studio} baumeister={baumeister} lernen={lernen} fehler={fehler} />
+                   : <EntwicklerVorschlag />)}
               </div>
             </div>
   </>
   const dialoge = <>
       <CommandSearch open={searchOpen} onClose={() => { setSearchOpen(false); requestAnimationFrame(() => input.current?.focus()) }}
-        onPick={entry => navigate.current?.({ tab: entry.tab, section: entry.section })} name={identity?.name || 'Solaris'}
+        onPick={entry => navigate.current?.({ tab: entry.tab, section: entry.section })} name={identity?.name || 'Solaris'} entwicklerModus={entwicklerModus}
         onAsk={text => { setDraft(text); requestAnimationFrame(() => input.current?.focus()) }}
-        onWish={text => { send('wunsch_add', { text: text.length >= 6 ? text : 'Neue Funktion: ' + text }); setStudioNotice({ text: 'Auf die Wunschliste gesetzt. Unter System › Forge „Jetzt vorbereiten“ – Solaris baut und testet es, du gibst es frei.' }) }} />
+        onWish={text => {
+          if (!entwicklerModus) { navigate.current?.({ tab: 'forge' }); return }
+          send('wunsch_add', { text: text.length >= 6 ? text : 'Neue Funktion: ' + text })
+          setStudioNotice({ text: 'Auf die Wunschliste gesetzt. Unter Entwicklung & Vorschläge kannst du ihn vorbereiten.' })
+        }} />
       {DESKTOP && voiceSettings && diagnostics && !['checking'].includes(diagnostics.phase) && (!voiceSettings.setup_completed || reopenSetup) && <VoiceOnboarding identity={identity} audioRoute={audioRoute} settings={voiceSettings}
         calibration={calibration} sample={voiceSample} voice={voice} voiceError={voiceError} send={send} rotation={rotation} signals={signals}
         sound={sound} reactorDesign={activeReactorDesign} />}
@@ -1690,7 +1701,7 @@ function App() {
       {{ checking: 'Startdiagnose läuft …', repairing: 'Analysiere Fehler …', attention: '⚠ Startdiagnose · Hinweise' }[diagnostics.phase]}</button>}
     <PersonPicker people={voiceSettings?.people} person={identity.person} onPick={person => send('person_select', { person })} />
   </>
-  const zjDialoge = <>{dialoge}<UpdateFenster wz={wz} send={send} /><NoticeOverlay notices={agenda?.notices} send={send} /></>
+  const zjDialoge = <>{dialoge}{!entwicklerModus && <UpdateFenster wz={wz} send={send} />}<NoticeOverlay notices={agenda?.notices} send={send} /></>
   const fensterProps = { desktop: DESKTOP, windowAction, startWindowDrag, resizeEdges: <ResizeEdges /> }
   // Grundfarbe der neuen Oberfläche: selbst gewählte Designfarbe (System › Aussehen), sonst kräftiges Cyan – nie grau
   const zjAkzent = farbig(identity.akzentfarbe) ? identity.akzentfarbe : '#36d6ff'

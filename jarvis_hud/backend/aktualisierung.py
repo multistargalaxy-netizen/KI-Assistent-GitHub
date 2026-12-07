@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 
 import httpx
 
-from runtime_config import ROOT
+from runtime_config import ROOT, developer_mode
 
 LOGGER = logging.getLogger(__name__)
 EDITION = ROOT.parent
@@ -110,7 +110,13 @@ def frisch_aktualisiert():
     return daten if lokal()["version"] == daten.get("nach") else None
 
 
+def _nur_nutzerinstallation():
+    if developer_mode():
+        raise ValueError("GitHub-Updates sind nur für Nutzerinstallationen. Dieser Entwicklerordner wird nicht überschrieben.")
+
+
 async def pruefen():
+    _nur_nutzerinstallation()
     info = lokal()
     repo, branch = _repo(info)
     async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5), follow_redirects=True) as http:
@@ -255,6 +261,7 @@ def _nacharbeiten(geaendert, melde):
 
 
 async def ausfuehren(erwartet, fortschritt):
+    _nur_nutzerinstallation()
     if LOCK.locked():
         raise ValueError("Ein Update läuft bereits.")
     async with LOCK:
@@ -308,6 +315,7 @@ def _zuruecksetzen(sicherung):
 
 
 async def rueckgaengig():
+    _nur_nutzerinstallation()
     if LOCK.locked():
         raise ValueError("Gerade läuft ein Update.")
     async with LOCK:

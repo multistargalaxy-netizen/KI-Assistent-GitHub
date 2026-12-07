@@ -14,6 +14,11 @@ def main():
     print("  ===================================")
     print()
     try:
+        from runtime_config import developer_mode
+        if not developer_mode():
+            print("  Das Git-Notfallwerkzeug gehört zur Entwickler-Version.")
+            print("  Offizielle Updates lassen sich unter Einstellungen > Update zurücknehmen.")
+            return 0
         from self_upgrade.evolution import LAST, undo
     except Exception as error:  # Sogar das Laden ist kaputt: klare Meldung statt Absturz
         print(f"  Die Upgrade-Werkzeuge konnten nicht geladen werden: {error}")

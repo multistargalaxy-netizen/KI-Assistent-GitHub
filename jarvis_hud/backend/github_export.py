@@ -115,8 +115,8 @@ Entwickelt von **Team Roland und Kati**.
 - **Eigene Stimme:** Auf Wunsch spricht er nach einer kurzen Sprachprobe mit Ihrer eigenen Stimme.
 - **Mehrere Personen:** Alle nutzen dasselbe Wissen, private Dinge bleiben pro Person getrennt.
 - **Gedächtnis und Lernbuch:** Er merkt sich, was Sie ihm sagen, und lernt Neues dazu.
-- **Werkstatt:** Er kann sich auf Wunsch neue Fähigkeiten selbst bauen.
-- **Selbstheilung:** Er sammelt Fehler, meldet sie und repariert sich im Hintergrund.
+- **Vorschläge:** Unter Einstellungen → Entwicklung & Vorschläge gelangen Sie zu GitHub Issues. Dort können Sie Ideen einreichen oder Fehler melden.
+- **Updates:** Neue Versionen lassen sich unter Einstellungen → Update installieren.
 - **Schlafmodus:** Komplett stumm, Aufgaben laufen im Hintergrund weiter.
 - **Web-Recherche, 3D-Viewer, Erinnerungen, Timer** und mehr.
 
@@ -368,6 +368,10 @@ def main():
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
             copied += 1
+    manifest = target / "jarvis_hud/version.json"
+    release = json.loads(manifest.read_text(encoding="utf-8"))
+    release["distribution"] = "public"
+    manifest.write_text(json.dumps(release, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if (EDITION / "installer").is_dir():
         shutil.copytree(EDITION / "installer", target / "installer", dirs_exist_ok=True)
     for name in ("Installieren.bat", "Installieren (Textfenster).bat", "run_jarvis.py", "LICENSE"):

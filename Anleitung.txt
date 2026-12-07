@@ -16,8 +16,8 @@ Entwickelt von Team Roland und Kati.
 - Eigene Stimme: Auf Wunsch spricht er nach einer kurzen Sprachprobe mit Ihrer eigenen Stimme.
 - Mehrere Personen: Alle nutzen dasselbe Wissen, private Dinge bleiben pro Person getrennt.
 - Gedächtnis und Lernbuch: Er merkt sich, was Sie ihm sagen, und lernt Neues dazu.
-- Werkstatt: Er kann sich auf Wunsch neue Fähigkeiten selbst bauen.
-- Selbstheilung: Er sammelt Fehler, meldet sie und repariert sich im Hintergrund.
+- Vorschläge: Unter Einstellungen → Entwicklung & Vorschläge gelangen Sie zu GitHub Issues. Dort können Sie Ideen einreichen oder Fehler melden.
+- Updates: Neue Versionen lassen sich unter Einstellungen → Update installieren.
 - Schlafmodus: Komplett stumm, Aufgaben laufen im Hintergrund weiter.
 - Web-Recherche, 3D-Viewer, Erinnerungen, Timer und mehr.
 

@@ -1,3 +1,4 @@
+import json
 import os
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +11,19 @@ EDITION_ROOT = ROOT.parent
 HUD_PORT = int(os.environ.get("JARVIS_EDITION_HUD_PORT", "8766"))
 OLLAMA_PORT = int(os.environ.get("JARVIS_OLLAMA_PORT", "11434"))
 OLLAMA_ORIGIN = f"http://127.0.0.1:{OLLAMA_PORT}"
+
+
+def developer_mode():
+    try:
+        version = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(version, dict) and version.get("distribution") == "developer"
+
+
+def require_developer():
+    if not developer_mode():
+        raise ValueError("Diese Funktion gehört zur Entwickler-Version. Unter Einstellungen › Entwicklung & Vorschläge kannst du dem Team einen Vorschlag schicken.")
 
 
 def configure():

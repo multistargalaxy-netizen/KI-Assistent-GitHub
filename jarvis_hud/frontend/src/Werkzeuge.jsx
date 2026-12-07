@@ -778,7 +778,7 @@ function Sprachbefehle() {
   </section>
 }
 
-export default function WerkzeugPanel({ section, wz, send, busy }) {
+export default function WerkzeugPanel({ section, wz, send, busy, entwicklerModus }) {
   wz = wz ?? {}
   return <>
     {section === 'dateien' && <Dateien wz={wz} send={send} />}
@@ -799,7 +799,7 @@ export default function WerkzeugPanel({ section, wz, send, busy }) {
     {section === 'sprache' && <Sprache wz={wz} send={send} />}
     {section === 'papierkorb' && <Papierkorb wz={wz} send={send} />}
     {section === 'smarthome' && <SmartHome wz={wz} send={send} />}
-    {section === 'uebersicht' && <Uebersicht wz={wz} send={send} />}
+    {section === 'uebersicht' && <Uebersicht wz={wz} send={send} entwicklerModus={entwicklerModus} />}
     {section === 'sprachbefehle' && <Sprachbefehle />}
     {section === 'sicherheit' && <Sicherheit wz={wz} send={send} />}
   </>
@@ -1013,7 +1013,18 @@ function uebersichtGruppen(d) {
   return gruppen
 }
 
-function Uebersicht({ wz, send }) {
+export function EntwicklerVorschlag() {
+  const url = 'https://github.com/multistargalaxy-netizen/KI-Assistent-GitHub/issues/new'
+  return <section className="zugang-gruppe" aria-label="Vorschläge an die Entwickler">
+    <h2>Vorschläge an die Entwickler</h2>
+    <p>Schreibe deinen Vorschlag oder Fehlerbericht auf GitHub. Du entscheidest dort, was du öffentlich sendest.</p>
+    <button type="button" className="secondary" onClick={() => openInSolaris(url, 'Vorschlag an die Entwickler')}>
+      Vorschlag auf GitHub öffnen
+    </button>
+  </section>
+}
+
+function Uebersicht({ wz, send, entwicklerModus }) {
   const d = wz.uebersicht ?? {}
   const [nurAktiv, setNurAktiv] = useState(false)
   const [wunsch, setWunsch] = useState('')
@@ -1048,9 +1059,9 @@ function Uebersicht({ wz, send }) {
         {gruppe.notizen?.length > 0 && <ul className="wz-meta">{gruppe.notizen.map(n => <li key={n}>{n}</li>)}</ul>}
       </section>
     })}
-    <section className="zugang-gruppe" aria-labelledby="uebersicht-wunsch">
+    {entwicklerModus ? <section className="zugang-gruppe" aria-labelledby="uebersicht-wunsch">
       <h3 id="uebersicht-wunsch">Fehlt etwas? Solaris soll es bauen</h3>
-      <p className="wz-meta">Beschreib in eigenen Worten, was fehlt oder nicht klappt. Der Wunsch kommt auf die Wunschliste unter System › Selbst-Upgrade.
+      <p className="wz-meta">Beschreib in eigenen Worten, was fehlt oder nicht klappt. Der Wunsch kommt auf die Wunschliste unter Einstellungen › Entwicklung & Vorschläge.
         Dort klickst du „Jetzt vorbereiten“: Solaris baut und testet es selbst – eingebaut wird erst, wenn du es freigibst. Rückgängig geht jederzeit.</p>
       <form className="studio-actions" onSubmit={event => { event.preventDefault(); if (wunsch.trim().length < 6) return
         send('wunsch_add', { text: wunsch.trim() }); setWunsch(''); setGesendet(true) }}>
@@ -1059,7 +1070,7 @@ function Uebersicht({ wz, send }) {
         <button type="submit" disabled={wunsch.trim().length < 6}>Auf die Wunschliste</button>
         <button type="button" className="text-button" onClick={ziel('forge')}>Zur Wunschliste</button>
       </form>
-      {gesendet && <p className="wz-update-ok" role="status">Notiert. Unter System › Selbst-Upgrade auf „Jetzt vorbereiten“ klicken, dann baut Solaris es.</p>}
-    </section>
+      {gesendet && <p className="wz-update-ok" role="status">Notiert. Unter Entwicklung & Vorschläge kannst du den Wunsch vorbereiten.</p>}
+    </section> : <EntwicklerVorschlag />}
   </div>
 }

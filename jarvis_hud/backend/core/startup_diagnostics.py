@@ -16,7 +16,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from runtime_config import OLLAMA_ORIGIN, ROOT, model_directory
+from runtime_config import OLLAMA_ORIGIN, ROOT, developer_mode, model_directory
 from self_upgrade import evolution
 from self_upgrade.skills import CreateSkill, SkillRegistry, validate
 
@@ -142,6 +142,18 @@ def custom_skills():
 
 
 def native_prepare():
+    if not developer_mode():
+        if not hud_ok():
+            try:
+                with TemporaryDirectory(prefix=".jarvis-preflight-", dir=ROOT / "frontend") as directory:
+                    staged = evolution.stage_frontend(Path(directory), {})
+                    for asset in (staged / "assets").rglob("*"):
+                        if asset.is_file():
+                            evolution.write(ROOT / "frontend/dist" / asset.relative_to(staged), asset.read_bytes())
+                    evolution.write(ROOT / INDEX, (staged / "index.html").read_bytes())
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                LOG.exception("Oberfläche konnte nicht neu gebaut werden")
+        return
     repairs = []
     pending = ROOT / ".runtime/evolution/runtime-repair.json"
     try:
@@ -162,6 +174,8 @@ def native_prepare():
 
 
 def prepare_skills():
+    if not developer_mode():
+        return [], []
     repairs = json.loads(REPAIRS.read_bytes()) if REPAIRS.is_file() else []
     patch, notes = custom_skills()
     if patch:
@@ -232,7 +246,7 @@ def studio_check():
 async def inspect(local_http, repairs, notes):
     backend = await asyncio.to_thread(backend_check)
     backend_ok = not backend
-    if backend_ok:
+    if backend_ok and developer_mode():
         try:
             await asyncio.to_thread(snapshot_healthy)
         except (OSError, ValueError, subprocess.SubprocessError):

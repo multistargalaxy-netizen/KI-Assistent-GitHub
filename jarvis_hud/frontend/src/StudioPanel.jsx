@@ -593,7 +593,7 @@ export function StudioStatus({ studio, onOpen }) {
   </button>
 }
 
-export default function StudioPanel({ section, studio, send, busy, notice, notify, draft, query, translation, active, mission, imageBusy, camera, onOpened, onDateimanager, wz }) {
+export default function StudioPanel({ section, studio, send, busy, notice, notify, draft, query, translation, active, mission, imageBusy, camera, onOpened, onDateimanager, entwicklerModus, wz }) {
   if (!studio) return <section className="panel"><div className="panel-caption"><h2>Kommandozentrale</h2></div>
     <div className="module-body"><p className="studio-empty">Verbindung zum lokalen Backend wird aufgebaut …</p></div></section>
   return <section className="panel studio-panel" aria-label={STUDIO_SECTIONS[section]}>
@@ -619,7 +619,7 @@ export default function StudioPanel({ section, studio, send, busy, notice, notif
       {section === 'draw' && <Painter send={send} />}
       {section === 'tools' && <Tools studio={studio} send={send} />}
       {section === 'model' && <Models studio={studio} send={send} />}
-      {WZ_SECTIONS[section] && <WerkzeugPanel section={section} wz={wz} send={send} busy={busy} />}
+      {WZ_SECTIONS[section] && <WerkzeugPanel section={section} wz={wz} send={send} busy={busy} entwicklerModus={entwicklerModus} />}
     </div>
   </section>
 }

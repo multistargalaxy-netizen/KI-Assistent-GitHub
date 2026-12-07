@@ -1,6 +1,7 @@
 {
-  "version": "2.1.2",
+  "version": "2.1.3",
   "repo": "multistargalaxy-netizen/KI-Assistent-GitHub",
   "branch": "main",
-  "datum": "07.12.2026"
+  "datum": "07.12.2026",
+  "distribution": "public"
 }

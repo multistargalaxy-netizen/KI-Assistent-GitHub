@@ -35,7 +35,7 @@ from memory.service import (
 from openai import APIConnectionError, APIError, APITimeoutError, AsyncOpenAI
 from forge import BUILD_PHRASE, HTML_POLICY, BuildProject, build_custom_project, project_action, project_root
 from pydantic import ValidationError
-from runtime_config import INSTALLATION, OLLAMA_PORT, configure
+from runtime_config import INSTALLATION, OLLAMA_PORT, configure, developer_mode, require_developer
 from runtime_config import HUD_PORT
 from self_upgrade.skills import CreateSkill, SkillRegistry
 from studio import MODES as STUDIO_MODES, STUDIO
@@ -144,6 +144,10 @@ PREPARING = set()
 
 async def prepare_wish(session, ident=None, manual=False):
     """Einen Wunsch mit Claude Code/Codex vorbereiten – gebaut und geprüft, aber noch nicht eingebaut."""
+    if not developer_mode():
+        if manual:
+            require_developer()
+        return None
     import baumeister as BAUMEISTER
     from self_upgrade.evolution import prepare
 
@@ -188,7 +192,7 @@ async def lernen_loop(app):
     while True:
         await asyncio.sleep(300)
         try:
-            if ROUTINEN.nothalt_aktiv():
+            if not developer_mode() or ROUTINEN.nothalt_aktiv():
                 continue
             settings = STUDIO.settings or {}
             if not settings.get("vorbauen") or time.monotonic() - LAST_ACTIVITY < 600:
@@ -306,7 +310,7 @@ async def note_error(session, kind, path, line, error_type, message, prompt=""):
         await asyncio.to_thread(FEHLER.record, kind, path, line, error_type, message, prompt)
         await send_fehler_state(session)
         settings = STUDIO.settings or {}
-        if (settings.get("fehler_auto", True) and not REPAIRING and getattr(session, "desktop", False)
+        if (developer_mode() and settings.get("fehler_auto", True) and not REPAIRING and getattr(session, "desktop", False)
                 and (REPAIR_TASK is None or REPAIR_TASK.done())
                 and await asyncio.to_thread(FEHLER.open_count) >= int(settings.get("fehler_schwelle", 10))):
             REPAIR_TASK = asyncio.create_task(start_repair(session))
@@ -329,6 +333,10 @@ async def start_repair(session, manual=False):
 
 async def repair_errors(session, manual=False):
     global REPAIRING
+    if not developer_mode():
+        if manual:
+            require_developer()
+        return ""
     if REPAIRING:
         return "Sir, ich repariere bereits."
     items = await asyncio.to_thread(FEHLER.open_items, manual)
@@ -1887,7 +1895,7 @@ class Session:
         await self.send("startup_diagnostics", **state)
         if state.get("undo"):
             await self.send("evolve_state", phase="ready", undo=True)
-        if self.desktop and not getattr(self, "remote", False):
+        if self.desktop and not getattr(self, "remote", False) and not developer_mode():
             import werkzeuge
 
             asyncio.create_task(werkzeuge.update_beim_start(self))
@@ -1995,6 +2003,7 @@ class Session:
             elif kind == "wunsch_prepare":
                 await prepare_wish(self, ident, manual=True)
             elif kind == "wunsch_install":
+                require_developer()
                 prepared = await asyncio.to_thread(LERNEN.load_prepared, ident)
                 if prepared is None:
                     raise ValueError("Diese Vorbereitung gibt es nicht mehr.")
@@ -2484,7 +2493,7 @@ class Session:
             if self.turns and self.turns[-1]:
                 last_reply = str(self.turns[-1][-1].get("content") or "").strip()
             task_like = bool(ACTION_REQUEST.search(prompt) or TASK_REQUEST.search(prompt))
-            if task_like:
+            if task_like and developer_mode():
                 system += ("\nWenn der Nutzer etwas möchte, das du mit deinen Werkzeugen noch nicht kannst, sage das in einem kurzen "
                            "Satz und frage: „Soll ich mir diese Fähigkeit selbst einbauen?“. Stimmt er zu oder verlangt er "
                            "ausdrücklich, dass du dich erweiterst, rufe self_evolve_system mit einer genauen deutschen Beschreibung "
@@ -2581,7 +2590,10 @@ class Session:
                 if self.forge_job and not self.forge_job.done():
                     answer = "Sir, ein Projektauftrag läuft bereits."
                 elif EVOLVE_PHRASE.match(prompt):
-                    answer = await self_evolve_system(self, EvolveSystem(description=prompt))
+                    if developer_mode():
+                        answer = await self_evolve_system(self, EvolveSystem(description=prompt))
+                    else:
+                        answer = "Dafür kannst du unter Einstellungen › Entwicklung & Vorschläge dem Entwicklerteam einen Vorschlag schicken."
                 else:
                     kind = "website" if re.search(r"website|webseite|landingpage|html", prompt, re.I) else "python"
                     answer = await build_custom_project(self, BuildProject(description=prompt, kind=kind))
@@ -2736,6 +2748,7 @@ class Session:
                     tools["tools"] = [
                         schema for schema in SCHEMAS
                         if (not self.remote or schema["function"]["name"] in TELEGRAM_TOOLS)
+                        and (schema["function"]["name"] != "self_evolve_system" or (self.desktop and developer_mode()))
                         and (self.home.enabled or schema["function"]["name"] != "home_assistant")
                         and (self.allow_autonomy or schema["function"]["name"] != "autonomous_task")
                         and not (studio and schema["function"]["name"] in studio["disabled"])
@@ -2931,7 +2944,9 @@ class Session:
             await self.send("nothalt", aktiv=ROUTINEN.nothalt_aktiv())
             await self.everyday.send_state(self)
             diagnostics_job = asyncio.create_task(self.diagnostics())
-            await self.send("evolve_state", phase="idle", undo=self.desktop and LAST_UPGRADE.is_file())
+            entwickler = self.desktop and not self.remote and developer_mode()
+            await self.send("edition_state", entwickler=entwickler)
+            await self.send("evolve_state", phase="idle", undo=entwickler and LAST_UPGRADE.is_file())
             if (curiosity := getattr(self.socket.app.state, "curiosity", None)) is not None:
                 await self.send("curiosity_state", **curiosity.status())
             try:
