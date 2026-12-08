@@ -152,6 +152,9 @@ class Curiosity:
     def ready(self):
         if not self.enabled or self.busy():
             return False
+        # Cloud-Modus ohne Zustimmung: Selbstlernen pausiert (deine Fragen bleiben auf dem PC).
+        if not getattr(self.client, "erlaubt", lambda: True)():
+            return False
         if time.monotonic() - self.last_activity < IDLE_SECONDS:
             return False
         today = self.learned_today()

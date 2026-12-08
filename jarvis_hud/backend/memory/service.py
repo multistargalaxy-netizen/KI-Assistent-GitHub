@@ -11,6 +11,7 @@ from llm.local_models import MODELS
 from runtime_config import OLLAMA_ORIGIN
 
 from .documents import inventory, is_link, read
+from .lokale_suche import FRAGE, TEXT, LokaleSuche
 from .store import Store
 
 MODEL = MODELS["embeddings"]
@@ -77,6 +78,8 @@ class MemoryService:
         self.wake = asyncio.Event()
         self.embedding_lock = asyncio.Lock()
         self.retry_at = 0.0
+        self.lokal = None   # kleine Bedeutungssuche auf dem PC (Cloud-Modus ohne Ollama)
+        self.dim = None     # Dimension des aktiven Suchmodells
         self.phase = "idle"
         self.error = None
         self.task = None
@@ -90,6 +93,19 @@ class MemoryService:
             await asyncio.gather(self.task, return_exceptions=True)
 
     async def embed(self, texts, *, query=False):
+        values = await self._embed(texts, query=query)
+        if values is not None and values.shape[1] != self.dim:
+            # Neues Suchmodell (Wechsel Cloud ↔ lokal): alte Vektoren anderer Größe neu berechnen lassen
+            self.dim = values.shape[1]
+            await asyncio.to_thread(self.store.andere_dimension_zuruecksetzen, self.dim)
+            self.wake.set()
+        return values
+
+    async def _embed(self, texts, *, query=False):
+        from llm import ki_modus
+
+        if ki_modus.nur_cloud():
+            return await self.embed_lokal(texts, query=query)
         prefix = "search_query: " if query else "search_document: "
         async with self.embedding_lock:
             if time.monotonic() < self.retry_at:
@@ -103,6 +119,24 @@ class MemoryService:
                 return await asyncio.to_thread(normalized_vectors, response.json()["embeddings"], len(texts))
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
                 self.retry_at = time.monotonic() + 15
+                return None
+
+    async def embed_lokal(self, texts, *, query=False):
+        async with self.embedding_lock:
+            if time.monotonic() < self.retry_at:
+                return None
+            if self.lokal is None:
+                self.lokal = LokaleSuche()
+            if not await asyncio.to_thread(self.lokal.verfuegbar):
+                self.retry_at = time.monotonic() + 300  # Modell fehlt: Stichwortsuche, später erneut schauen
+                return None
+            prefix = FRAGE if query else TEXT
+            try:
+                data = await asyncio.to_thread(self.lokal.vektoren, [prefix + text[:2200] for text in texts])
+                return await asyncio.to_thread(normalized_vectors, data, len(texts))
+            except Exception as error:
+                LOGGER.warning("Lokale Gedächtnis-Suche nicht verfügbar (%s) – Stichwortsuche.", type(error).__name__)
+                self.retry_at = time.monotonic() + 300
                 return None
 
     async def save(self, text, item=None):

@@ -7,6 +7,7 @@ from contextlib import contextmanager, suppress
 from _ctypes import COMError
 from dataclasses import dataclass
 from threading import RLock
+from pathlib import Path
 
 LOG = logging.getLogger("uvicorn.error")
 ECHO = re.compile(r"\b(?:echo|alexa)\b", re.I)
@@ -14,12 +15,31 @@ BLUETOOTH = re.compile(r"\b(?:bluetooth|hands[ -]?free|freisprech\w*)\b", re.I)
 BT_TRANSPORT = re.compile(r"BTH(?:ENUM|HFENUM|LEDEVICE|A2DP|HFAUD)\\|bth(?:a2dp|hfenum|leenum)\.inf", re.I)
 CONTAINER_ID = "{8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C} 2"
 MODES = {"auto", "pc", "bluetooth", "tv"}
+MIKROFON_DATEI = Path(__file__).resolve().parents[2] / ".runtime/voice/mikrofon.txt"
 LG_TV = re.compile(r"\bLG\s+(?:TV|OLED|QNED|NANO\w*)\b", re.I)
 SWITCH_AUDIO = re.compile(
     r"^(?:jarvis[ ,]+)?(?:wechsel(?:e|n)?|schalte?)(?:\s+(?:bitte|den ton|das audio))?"
     r"(?:\s+(?:auf(?: (?:den|das))?\s+)?(fernseher|lg(?: tv)?|tv|pc(?:[ -]audio)?|automatik|auto))?"
     r"(?:\s+um)?[.!?\s]*$", re.I,
 )
+
+
+def mikrofon_gesperrt():
+    """True, wenn die Windows-Datenschutzeinstellung Desktop-Apps das Mikrofon verweigert."""
+    try:
+        import winreg
+    except ImportError:
+        return False
+    pfad = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    for wurzel, unter in ((winreg.HKEY_LOCAL_MACHINE, pfad), (winreg.HKEY_CURRENT_USER, pfad),
+                          (winreg.HKEY_CURRENT_USER, pfad + "\\NonPackaged")):
+        try:
+            with winreg.OpenKey(wurzel, unter) as schluessel:
+                if str(winreg.QueryValueEx(schluessel, "Value")[0]).lower() == "deny":
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 class RouteChanged(RuntimeError):
@@ -135,6 +155,30 @@ class DeviceRouter:
         self.routes = (None, None)
         self.revision = 0
         self.lock = RLock()
+        self.mikrofon = None
+        self.gesperrt = False
+        self.gesperrt_zeit = 0.0
+        try:
+            self.mikrofon = MIKROFON_DATEI.read_text(encoding="utf-8").strip() or None
+        except OSError:
+            pass
+
+    def mikrofon_waehlen(self, kennung):
+        """Ein bestimmtes Mikrofon fest wählen (None = automatisch wie Windows)."""
+        if kennung is not None and not isinstance(kennung, str):
+            return False
+        with self.lock:
+            self.mikrofon = kennung or None
+            try:
+                MIKROFON_DATEI.parent.mkdir(parents=True, exist_ok=True)
+                MIKROFON_DATEI.write_text(self.mikrofon or "", encoding="utf-8")
+            except OSError:
+                pass
+            self.revision += 1
+            if self.inventory is not None:
+                self.routes = (None, self.routes[1])
+                self._update(self.inventory)
+        return True
 
     def choose(self, mode):
         if not isinstance(mode, str) or mode not in MODES:
@@ -183,6 +227,11 @@ class DeviceRouter:
         self.unavailable = {key: deadline for key, deadline in self.unavailable.items() if deadline > now}
         previous = self.routes
         self.routes = select_routes(inventory, self.mode, self.last_pc, self.unavailable, self.display_tv)
+        if self.mikrofon:
+            gewaehlt = next((row for row in inventory[0][0] if row.id == self.mikrofon and not row.muted
+                             and row.id not in self.unavailable), None)
+            if gewaehlt:
+                self.routes = (gewaehlt, self.routes[1])
         if previous != self.routes or previous_inventory != inventory:
             self.revision += 1
         if previous_inventory is not None and previous != self.routes:
@@ -206,7 +255,22 @@ class DeviceRouter:
             online = any(row.bluetooth for devices, _ in self.inventory or () for row in devices if not row.muted)
             return {"mode": self.mode, "ready": self.inventory is not None, "bluetooth": online,
                     "display_tv": self.display_tv, "tv_available": bool(self.inventory and television(self.inventory, self.unavailable)),
-                    "input": mic.display() if mic else None, "output": out.display() if out else None}
+                    "input": mic.display() if mic else None, "output": out.display() if out else None,
+                    "mikrofone": [{"id": row.id, "name": row.name, "stumm": row.muted, "bluetooth": row.bluetooth}
+                                  for row in (self.inventory[0][0] if self.inventory else ())],
+                    "mikrofon_wahl": self.mikrofon,
+                    "mikrofon_gesperrt": self.windows_sperre()}
+
+    def windows_sperre(self):
+        # Registry nur alle paar Sekunden lesen
+        jetzt = time.monotonic()
+        if jetzt - self.gesperrt_zeit > 3:
+            self.gesperrt_zeit = jetzt
+            try:
+                self.gesperrt = mikrofon_gesperrt()
+            except Exception:
+                self.gesperrt = False
+        return self.gesperrt
 
     async def watch(self, announce, display=None):
         failed = False
@@ -233,6 +297,12 @@ class DeviceRouter:
                 return None
             found = self.routes[0 if kind == "input" else 1]
             if found is None:
+                if kind == "input":
+                    geraete = self.inventory[0][0]
+                    if not geraete:
+                        raise AudioUnavailable("Windows meldet kein Mikrofon. Ist eins angeschlossen oder im Gerätemanager deaktiviert?")
+                    if all(row.muted for row in geraete):
+                        raise AudioUnavailable("Das Mikrofon ist in Windows stummgeschaltet (Mikrofon-Taste am Laptop oder Sound-Einstellungen).")
                 raise AudioUnavailable("Derzeit ist kein gewähltes Audiogerät verfügbar.")
             return found
 
@@ -267,6 +337,10 @@ def endpoint_index(sd, kind, endpoint):
             device.AddRef()
             if device.GetId() == endpoint.id:
                 return index
+    if kind == "input":
+        # Manche Treiber (z. B. unter ARM-Emulation) melden andere Kennungen: dann das Windows-Standardmikrofon nehmen.
+        LOG.info("Mikrofon %s nicht zuordenbar – nehme das Windows-Standardmikrofon.", endpoint.name)
+        return None
     raise AudioUnavailable("Der Windows-Audioendpunkt ist im PortAudio-Stream noch nicht verfügbar.")
 
 

@@ -17,7 +17,7 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
 from audio.display import display_for_window, last_display
-from runtime_config import EDITION_ROOT, HUD_PORT, portable_environment, INSTALLATION, model_directory
+from runtime_config import EDITION_ROOT, HUD_PORT, portable_environment, INSTALLATION, model_directory, ollama_cpu_only
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / ".runtime"
@@ -64,6 +64,10 @@ def message(text):
     ctypes.windll.user32.MessageBoxW(None, text, "Solaris II", 0x30)
 
 
+class InstallationFehlt(RuntimeError):
+    """Solaris kann nicht starten, weil ein Programmteil fehlt oder nicht antwortet – der Installer kann es reparieren."""
+
+
 def ollama_path():
     configured = RUNTIME / "ollama-exe.txt"
     installed = configured.read_text(encoding="utf-8-sig").strip() if configured.is_file() else None
@@ -83,7 +87,7 @@ def jarvis_window(pid=None):
     matches = []
 
     def collect(hwnd, _):
-        if win32gui.GetWindowText(hwnd).endswith(TITLE_SUFFIX) and win32gui.GetClassName(hwnd).startswith("WindowsForms"):
+        if win32gui.GetWindowText(hwnd).startswith(TITLE_PREFIX) and win32gui.GetClassName(hwnd).startswith("WindowsForms"):
             if pid is None or win32process.GetWindowThreadProcessId(hwnd)[1] == pid:
                 matches.append(hwnd)
         return True
@@ -102,17 +106,22 @@ class Services:
 
         native_prepare()
         if not (ROOT / "frontend/dist/index.html").is_file():
-            raise RuntimeError("Das HUD fehlt. Bitte setup_windows.ps1 ausführen.")
+            raise InstallationFehlt("Die Oberfläche fehlt.")
         existing = read_json(HUD_URL + "/health") or {}
         if existing.get("service") == "jarvis" and existing.get("installation") != INSTALLATION:
             raise RuntimeError("Eine andere JARVIS-Kopie läuft. Bitte schließen Sie diese, um diesen Ordner zu verwenden.")
         if existing.get("installation") == INSTALLATION:
             return
         portable = (ROOT / "Python/python.exe").is_file() or PORTABLE_OLLAMA.is_file()
-        if portable and not PORTABLE_OLLAMA.is_file():
-            raise RuntimeError("Das mitgelieferte Ollama fehlt. Bitte JARVIS.exe --setup öffnen und fehlende Dateien nachladen.")
+        from llm import ki_modus
+        cloud = ki_modus.nur_cloud()  # Cloud-Modus: kein lokales Denkmodell, Ollama wird nicht gebraucht
+        if portable and not cloud and not PORTABLE_OLLAMA.is_file():
+            raise InstallationFehlt("Das mitgelieferte Ollama (Denkmodell-Dienst) fehlt.")
         port = bundled_ollama_port() if portable else 11434
-        if portable or read_json(OLLAMA_URL + "/api/tags") is None:
+        if cloud:
+            exe = None
+            LOG.info("Cloud-Modus: lokales Denkmodell wird nicht gestartet.")
+        elif portable or read_json(OLLAMA_URL + "/api/tags") is None:
             exe = str(PORTABLE_OLLAMA) if portable else ollama_path()
         else:
             exe = None
@@ -122,6 +131,9 @@ class Services:
             if portable:
                 env["OLLAMA_MODELS"] = str(model_directory())
                 env["OLLAMA_NUM_PARALLEL"] = "1"
+                if ollama_cpu_only():
+                    env.update(CUDA_VISIBLE_DEVICES="-1", HIP_VISIBLE_DEVICES="-1",
+                               ROCR_VISIBLE_DEVICES="-1", GGML_VK_VISIBLE_DEVICES="-1")
             elif model_dir.is_file():
                 env["OLLAMA_MODELS"] = model_dir.read_text(encoding="utf-8-sig").strip()
             try:
@@ -130,7 +142,7 @@ class Services:
                                                    creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL)
             except OSError:
                 if portable:
-                    raise RuntimeError("Das mitgelieferte Ollama konnte nicht gestartet werden.") from None
+                    raise InstallationFehlt("Das mitgelieferte Ollama (Denkmodell-Dienst) konnte nicht gestartet werden.") from None
                 LOG.warning("Ollama konnte nicht gestartet werden. Das HUD meldet den lokalen Dienststatus.")
             if portable:
                 deadline = time.monotonic() + 24
@@ -139,7 +151,7 @@ class Services:
                         break
                     time.sleep(.2)
                 else:
-                    raise RuntimeError("Das mitgelieferte Ollama meldete sich nicht bereit. Details in .runtime/ollama.log.")
+                    raise InstallationFehlt("Das mitgelieferte Ollama (Denkmodell-Dienst) meldete sich nicht bereit.")
             if self.ollama is not None:
                 LOG.info("Ollama gestartet (PID %s, Port %s, portable=%s).", self.ollama.pid, port, portable)
         python = Path(sys.executable).with_name("python.exe")
@@ -285,6 +297,7 @@ class WindowControls:
         self._exit = False
         self._close_requested = 0.0
         self._restart = False
+        self._check_installation = None
         self._onboard_stop = Event()
         self._onboard_lock = Lock()
 
@@ -507,6 +520,25 @@ class WindowControls:
         form.Invoke(Func[Type](apply))
         return True
 
+    def check_installation(self, modus=None):
+        if self._exit or self._window is None:
+            return {"ok": False, "error": "Solaris II wird gerade beendet."}
+        command = installation_check_command()
+        if command is not None and modus in ("lokal", "cloud"):
+            # Aus den Einstellungen: lokales Modell nachladen bzw. auf schlanken Cloud-Modus umstellen
+            command = [*command, "-Lokal" if modus == "lokal" else "-Cloud"]
+        if command is None:
+            return {"ok": False, "error": "Die Einrichtung fehlt in diesem Ordner. Öffne Installieren.bat aus dem Solaris-Download."}
+        self._check_installation = command
+        try:
+            self.window_action("exit")
+        except Exception:
+            self._exit = False
+            self._check_installation = None
+            LOG.exception("Solaris II konnte für die Installationsprüfung nicht geschlossen werden")
+            return {"ok": False, "error": "Die Installationsprüfung konnte nicht geöffnet werden."}
+        return {"ok": True}
+
     def window_action(self, action):
         if action == "settings":
             self.open_settings()
@@ -531,6 +563,18 @@ class WindowControls:
             self._exit = True
             self._restart = action == "restart"
             self._window.destroy()
+
+
+def installation_check_command():
+    setup = EDITION_ROOT / "installer/start.ps1"
+    powershell = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    installer_files = (setup, setup.with_name("oberflaeche.ps1"), setup.with_name("installieren.ps1"))
+    root = EDITION_ROOT.resolve()
+    if not powershell.is_file() or not all(
+        path.is_file() and path.resolve().is_relative_to(root) for path in installer_files
+    ):
+        return None
+    return [str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(setup), "-DirektPruefen"]
 
 
 def tray_icon(controls):
@@ -660,8 +704,27 @@ def main():
                 services.close()
         finally:
             kernel.CloseHandle(mutex)
-    if failure is not None:
+    if isinstance(failure, InstallationFehlt):
+        # Statt eines Windows-Hinweises das Solaris-Reparaturfenster öffnen (Installer im selben Ordner).
+        command = installation_check_command()
+        try:
+            if command is None:
+                raise OSError("Installer fehlt")
+            subprocess.Popen([*command[:-1], "-Reparatur", str(failure)], cwd=EDITION_ROOT,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            LOG.exception("Reparaturfenster konnte nicht geöffnet werden")
+            message(f"{failure}\nStarte Installieren.bat im Solaris-Ordner, um es zu reparieren.\n"
+                    "Protokolle: .runtime/desktop.log und .runtime/ollama.log")
+    elif failure is not None:
         message(f"{failure}\nProtokolle: .runtime/desktop.log und .runtime/backend.log")
+    elif controls is not None and controls._check_installation:
+        try:
+            # Erst nach dem Ende von Backend und Ollama darf der Installer Programmdateien erneuern.
+            subprocess.Popen(controls._check_installation, cwd=EDITION_ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            LOG.exception("Installationsprüfung konnte nicht geöffnet werden")
+            message("Die Installationsprüfung konnte nicht geöffnet werden. Starte Installieren.bat im Solaris-Ordner.")
     elif controls is not None and controls._restart:
         subprocess.Popen([sys.executable, "-B", str(ROOT / "desktop/JARVIS.pyw")],
                          cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)

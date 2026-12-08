@@ -8,7 +8,7 @@ const phases = {
   conversation: 'Folgefrage möglich · 12 Sekunden Stille bis zum Ende',
   recording: 'Nimmt Sprache auf',
   verifying: 'Prüft die Stimm-Signatur',
-  transcribing: 'Transkribiert auf CUDA',
+  transcribing: 'Sprache wird in Text umgewandelt',
   thinking: 'Sprachbefehl wird verarbeitet',
   speaking: 'Der Assistent spricht',
 }

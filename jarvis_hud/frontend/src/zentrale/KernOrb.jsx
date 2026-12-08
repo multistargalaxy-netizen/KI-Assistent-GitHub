@@ -67,7 +67,10 @@ export default function KernOrb({ ziel, zustand }) {
 
     const zeichnen = jetzt => {
       bild = requestAnimationFrame(zeichnen)
-      const dt = Math.min(.05, (jetzt - letzte) / 1000)
+      // Sparmodus: nur ca. 30 Bilder pro Sekunde zeichnen (gleiches Aussehen) – schont schwache PCs deutlich
+      const spar = document.documentElement.classList.contains('spar')
+      if (spar && jetzt - letzte < 33) return
+      const dt = Math.min(spar ? .1 : .05, (jetzt - letzte) / 1000)
       letzte = jetzt
       if (document.hidden) return
       zeit += dt

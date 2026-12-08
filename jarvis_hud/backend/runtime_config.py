@@ -30,6 +30,22 @@ def configure():
     return {**{key: value for key, value in dotenv_values(ROOT / ".env").items() if value is not None}, **os.environ}
 
 
+def ollama_cpu_only():
+    return _installed_cpu_mode("cpu_only")
+
+
+def whisper_cpu_only():
+    return ollama_cpu_only() or _installed_cpu_mode("asr_cpu_only")
+
+
+def _installed_cpu_mode(option):
+    try:
+        models = json.loads((ROOT / "ollama_models.json").read_text(encoding="utf-8-sig"))
+        return models["chat"].get(option) is True
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def model_directory():
     return EDITION_ROOT / "OllamaModels"
 

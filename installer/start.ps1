@@ -12,8 +12,14 @@ try {
     [void][KI.Fenster]::ShowWindow($konsole, 0)
 } catch {}
 $params = @{}
+if ($args -contains '-DirektPruefen') { $params['DirektPruefen'] = $true }
 if ($args -contains '-NurCPU') { $params['NurCPU'] = $true }
 if ($args -contains '-OhneDenkmodell') { $params['OhneDenkmodell'] = $true }
+if ($args -contains '-Lokal') { $params['Lokal'] = $true }
+if ($args -contains '-Cloud') { $params['Cloud'] = $true }
+# Solaris konnte nicht starten: Grund anzeigen und Reparatur anbieten
+$stelle = [array]::IndexOf($args, '-Reparatur')
+if ($stelle -ge 0 -and $stelle + 1 -lt $args.Count) { $params['Reparatur'] = [string]$args[$stelle + 1] }
 try {
     & (Join-Path $PSScriptRoot 'oberflaeche.ps1') @params
 }

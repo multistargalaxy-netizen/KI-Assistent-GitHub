@@ -19,6 +19,8 @@ def _fast_chat():
     wanted = os.environ.get("JARVIS_CHAT_MODEL", "").strip()
     if wanted:
         return wanted
+    if MODEL_SPECS["chat"].get("cpu_only") or MODELS["chat"] == "qwen2.5:1.5b":
+        return None
     for name in FAST_CHAT:
         try:
             if _installed(name):

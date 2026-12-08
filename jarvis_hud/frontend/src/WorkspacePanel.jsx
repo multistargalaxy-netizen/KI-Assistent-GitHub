@@ -34,7 +34,7 @@ export default function WorkspacePanel({ section, library, connected, messages, 
         {!!library?.notes.length && <label>Vorhandene Notiz in den Editor übernehmen
           <select value="" onChange={event => {
             const item = library.notes.find(entry => String(entry.id) === event.target.value)
-            if (item) { setNote(item.text); setStatus('Notiz übernommen. Speichern übernimmt den Text ins J.A.R.V.I.S.-Notizbuch.') }
+            if (item) { setNote(item.text); setStatus('Notiz übernommen. Speichern übernimmt den Text ins Notizbuch.') }
           }}>
             <option value="" disabled>Notiz auswählen …</option>
             {library.notes.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}

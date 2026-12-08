@@ -792,7 +792,12 @@ class VoiceService:
             if not self.closing:
                 LOG.warning("Voice-Modul: %s", error)
                 if self.phase == "transcribing":
-                    await self.notice(f"Transkription fehlgeschlagen. CUDA-12/cuDNN-9 prüfen. {error}")
+                    detail = ("Sprachmodell fehlt. Öffne System → Startdiagnose und wähle „Installation prüfen“."
+                              if isinstance(error, FileNotFoundError) else
+                              "Spracherkennung konnte nicht starten. Starte Talos erneut. Bis dahin kannst du schreiben.")
+                    await self.notice(detail)
+                    if getattr(session, "desktop", False) and not getattr(session, "remote", False):
+                        await session.send("installation_issue", component="speech")
                 else:
                     await self.notice(error)
         except asyncio.CancelledError:

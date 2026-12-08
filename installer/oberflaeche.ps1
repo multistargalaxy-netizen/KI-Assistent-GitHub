@@ -3,7 +3,11 @@
 # dessen Protokoll mit und zeigt den Fortschritt an.
 param(
     [switch]$NurCPU,
-    [switch]$OhneDenkmodell
+    [switch]$OhneDenkmodell,
+    [switch]$DirektPruefen,
+    [switch]$Lokal,           # lokales Denkmodell einrichten (aus den Einstellungen)
+    [switch]$Cloud,           # auf schlanken Cloud-Modus umstellen (aus den Einstellungen)
+    [string]$Reparatur = ''   # Grund, warum Solaris nicht starten konnte (zeigt die Reparatur-Seite)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -114,6 +118,138 @@ $Titel = Text '' 10 0 620 44 $Blau (Schrift 20 'Bold')
 $Untertitel = Text '' 30 0 580 120 $Hell (Schrift 10.5) 'TopCenter'
 $Team = Text 'Entwickelt von Team Roland und Kati' 10 664 620 26 $Orange (Schrift 10.5 'Italic')
 
+# Auswahl auf der Willkommensseite: wie soll der Assistent denken?
+function Wahl([string]$Inhalt, [int]$Y) {
+    $r = New-Object System.Windows.Forms.RadioButton
+    $r.Text = $Inhalt
+    $r.Location = New-Object System.Drawing.Point(60, $Y)
+    $r.Size = New-Object System.Drawing.Size(530, 28)
+    $r.ForeColor = $Hell
+    $r.Font = Schrift 10.5
+    $r.BackColor = [System.Drawing.Color]::Transparent
+    $r.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $Form.Controls.Add($r)
+    $r
+}
+$WahlCloud = Wahl 'Schnellstart: KI über kostenlosen API-Schlüssel (empfohlen, ca. 5 GB)' 556
+$WahlLokal = Wahl 'Lokales Denkmodell: komplett offline (ca. 30 GB, starke Grafikkarte)' 590
+$bisherLokal = Test-Path -LiteralPath (Join-Path $Root 'Ollama\program\ollama.exe')
+$modusDatei = Join-Path $Root 'jarvis_hud\.runtime\ki-modus.json'
+if (Test-Path -LiteralPath $modusDatei) {
+    try { $bisherLokal = (Get-Content -LiteralPath $modusDatei -Raw -Encoding UTF8 | ConvertFrom-Json).modus -ne 'cloud' } catch { }
+}
+if ($Lokal -or (-not $Cloud -and $bisherLokal)) { $WahlLokal.Checked = $true } else { $WahlCloud.Checked = $true }
+$WahlSichtbar = -not ($Reparatur -or $Lokal -or $Cloud)
+
+# ------------------------------------------------------------------ PC-Check (nur Anzeige, ändert nichts)
+$PC = [ordered]@{ Cpu = 'unbekannt'; Kerne = [Environment]::ProcessorCount; Arm = $false; Ram = 0.0
+                  Grafik = 'unbekannt'; Nvidia = ''; Vram = 0.0; Frei = -1.0; Laufwerk = ''; Build = 0 }
+try {
+    $prozessor = @(Get-CimInstance Win32_Processor -ErrorAction Stop)[0]
+    $PC.Cpu = ($prozessor.Name -replace '\s+', ' ').Trim()
+    $PC.Arm = ($prozessor.Architecture -eq 12)
+} catch { }
+try { $PC.Ram = [math]::Round((Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB, 1) } catch { }
+try {
+    $karten = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.Name } | ForEach-Object { $_.Name.Trim() })
+    if ($karten.Count) { $PC.Grafik = ($karten | Select-Object -Unique) -join ', ' }
+} catch { }
+try {
+    $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if (-not $smi) { $kandidat = Join-Path $env:SystemRoot 'System32\nvidia-smi.exe'; if (Test-Path $kandidat) { $smi = $kandidat } }
+    if ($smi) {
+        $zeile = @(& $smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>$null)[0]
+        if ($zeile -match '^(.+?),\s*(\d+)') { $PC.Nvidia = $Matches[1].Trim(); $PC.Vram = [math]::Round([double]$Matches[2] / 1024, 1) }
+    }
+} catch { }
+try {
+    $PC.Laufwerk = [System.IO.Path]::GetPathRoot($Root)
+    $PC.Frei = [math]::Round((New-Object System.IO.DriveInfo($PC.Laufwerk)).AvailableFreeSpace / 1GB, 0)
+} catch { }
+try { $PC.Build = [Environment]::OSVersion.Version.Build } catch { }
+$PcSpar = $PC.Arm -or ($PC.Ram -gt 0 -and $PC.Ram -lt 7) -or $PC.Kerne -le 4
+$PcLokalGut = (-not $PC.Arm) -and $PC.Vram -ge 6 -and ($PC.Ram -eq 0 -or $PC.Ram -ge 12) -and ($PC.Frei -lt 0 -or $PC.Frei -ge 30)
+
+$PcBox = New-Object System.Windows.Forms.RichTextBox
+$PcBox.Location = New-Object System.Drawing.Point(50, 300)
+$PcBox.Size = New-Object System.Drawing.Size(540, 244)
+$PcBox.BackColor = $Feld
+$PcBox.ForeColor = $Hell
+$PcBox.BorderStyle = 'None'
+$PcBox.ReadOnly = $true
+$PcBox.TabStop = $false
+$PcBox.ScrollBars = 'Vertical'
+$PcBox.Font = Schrift 9.5
+$PcBox.Visible = $false
+$Form.Controls.Add($PcBox)
+
+function PcZeile([string]$Inhalt, $Farbe, [bool]$Fett = $false) {
+    $PcBox.SelectionStart = $PcBox.TextLength
+    $PcBox.SelectionLength = 0
+    $PcBox.SelectionColor = $Farbe
+    $PcBox.SelectionFont = $(if ($Fett) { Schrift 9.5 'Bold' } else { Schrift 9.5 })
+    $PcBox.AppendText($Inhalt + "`n")
+}
+
+function PC-Anzeigen {
+    $PcBox.Clear()
+    $lokalGewaehlt = $WahlLokal.Checked
+    PcZeile 'Ihr PC – automatisch erkannt' $Blau $true
+    $art = if ($PC.Arm) { 'ARM' } else { 'x64 (Intel/AMD)' }
+    PcZeile ("Prozessor:   {0}  –  {1}, {2} Kerne" -f $PC.Cpu, $art, $PC.Kerne) $Hell
+    $grafik = if ($PC.Nvidia) { "{0}  ({1} GB Grafikspeicher)" -f $PC.Nvidia, $PC.Vram } else { $PC.Grafik }
+    PcZeile ("Grafik:         {0}" -f $grafik) $Hell
+    $ram = if ($PC.Ram -gt 0) { "{0} GB" -f $PC.Ram } else { 'unbekannt' }
+    $frei = if ($PC.Frei -ge 0) { "{0} GB frei auf {1}" -f $PC.Frei, $PC.Laufwerk.TrimEnd('\') } else { 'unbekannt' }
+    PcZeile ("Speicher:      {0} Arbeitsspeicher  ·  {1}" -f $ram, $frei) $Hell
+    $win = if ($PC.Build -ge 22000) { 'Windows 11' } elseif ($PC.Build -gt 0) { 'Windows 10' } else { 'Windows' }
+    PcZeile ("System:        {0} (Build {1})" -f $win, $PC.Build) $Hell
+    PcZeile '' $Hell
+
+    if ($PcLokalGut) {
+        PcZeile 'Empfehlung:  beides möglich – Schnellstart ist in Minuten fertig, lokal läuft komplett offline.' $Gruen $true
+    } elseif ($PcSpar) {
+        PcZeile 'Empfehlung:  Schnellstart (Cloud-KI) – der Sparmodus schaltet sich automatisch ein.' $Gruen $true
+    } else {
+        PcZeile 'Empfehlung:  Schnellstart (Cloud-KI).' $Gruen $true
+    }
+
+    $script:PcHinweise = 0
+    function Hinweis([string]$t, $f) { PcZeile ('•  ' + $t) $f; $script:PcHinweise++ }
+    if ($PC.Arm -and $PC.Build -gt 0 -and $PC.Build -lt 22000) {
+        Hinweis 'Windows 10 auf ARM wird nicht unterstützt – bitte zuerst auf Windows 11 aktualisieren.' $Rot
+    }
+    if ($PC.Arm) {
+        Hinweis 'ARM-Prozessor: Solaris läuft über die Windows-Emulation – etwas langsamer, ein lokales Denkmodell ist nicht möglich.' $Orange
+    }
+    if ($PC.Ram -gt 0 -and $PC.Ram -lt 4) {
+        Hinweis 'Sehr wenig Arbeitsspeicher – Start und Spracherkennung werden deutlich langsamer.' $Rot
+    } elseif ($PcSpar) {
+        Hinweis 'Sparmodus: weniger Glas-Effekte, kleinere Spracherkennung, Auge bleibt gleich (nur etwas weniger Bilder pro Sekunde).' $Orange
+    }
+    if (-not $PC.Nvidia) {
+        Hinweis 'Keine NVIDIA-Grafikkarte: ein lokales Denkmodell wäre sehr langsam.' $Orange
+    } elseif ($PC.Vram -lt 6) {
+        Hinweis ("NVIDIA mit nur {0} GB: lokal laufen nur kleine Modelle, und die eher langsam." -f $PC.Vram) $Orange
+    }
+    if ($PC.Frei -ge 0 -and $PC.Frei -lt 8) {
+        Hinweis ("Nur {0} GB frei – für die Installation werden mindestens 8 GB gebraucht." -f $PC.Frei) $Rot
+    } elseif ($PC.Frei -ge 0 -and $PC.Frei -lt 30) {
+        Hinweis ("{0} GB frei – reicht für den Schnellstart, aber nicht für ein lokales Modell (ca. 30 GB)." -f $PC.Frei) $Orange
+    }
+    if ($lokalGewaehlt -and -not $PcLokalGut) {
+        Hinweis 'Sie haben »Lokales Denkmodell« gewählt – das passt zu diesem PC nicht gut. Schnellstart ist hier besser.' $Rot
+    }
+    if (-not $lokalGewaehlt) {
+        Hinweis 'Schnellstart braucht Internet und einen kostenlosen Schlüssel (Groq oder Gemini) – die Einrichtung führt Sie nach dem Start hindurch.' $Grau
+    }
+    if ($script:PcHinweise -eq 0) { PcZeile '•  Keine Einschränkungen erkannt.' $Gruen }
+    $PcBox.SelectionStart = 0
+    $PcBox.ScrollToCaret()
+}
+$WahlCloud.Add_CheckedChanged({ if ($PcBox.Visible) { PC-Anzeigen } })
+$WahlLokal.Add_CheckedChanged({ if ($PcBox.Visible) { PC-Anzeigen } })
+
 # Fortschritt
 $Balken = New-Object System.Windows.Forms.ProgressBar
 $Balken.Location = New-Object System.Drawing.Point(60, 0)
@@ -155,19 +291,34 @@ $script:Aktuell = 0
 
 function Seite-Willkommen {
     $script:Seite = 'willkommen'
-    Logo 300
-    $Titel.Top = 330; $Titel.Text = 'Willkommen!'; $Titel.ForeColor = $Blau
-    $Untertitel.Top = 384; $Untertitel.Visible = $true
-    $Untertitel.Text = "Schön, dass Sie da sind!`n`nGleich wird Solaris II eingerichtet: Programm, Oberfläche, " +
-        "Denkmodell, Spracherkennung und Stimmen. Das dauert je nach Internet 15 bis 60 Minuten.`n" +
+    Logo 170
+    $Titel.Top = 192; $Titel.Text = 'Willkommen!'; $Titel.ForeColor = $Blau
+    $Untertitel.Top = 238; $Untertitel.Height = 58; $Untertitel.Visible = $true
+    $WahlCloud.Visible = $WahlSichtbar; $WahlLokal.Visible = $WahlSichtbar
+    $Untertitel.Text = "Schön, dass Sie da sind! Gleich wird Solaris II eingerichtet – je nach Internet 15 bis 60 Minuten.`n" +
         "Alles landet in diesem Ordner – nichts wird systemweit verstellt."
+    $PcBox.Visible = $true
+    PC-Anzeigen
     foreach ($c in $Fortschritt) { $c.Visible = $false }
     $KnopfLinks.Text = 'Installation starten'; $KnopfLinks.Visible = $true
+    if ($Reparatur) {
+        $PcBox.Visible = $false
+        Logo 300
+        $Titel.Top = 330
+        $Untertitel.Top = 384; $Untertitel.Height = 120
+        $Titel.Text = 'Reparatur nötig'
+        $Untertitel.Text = "Solaris II konnte nicht starten:`n$Reparatur`n`n" +
+            "Die Einrichtung prüft jetzt alles und lädt nur Fehlendes in diesen Ordner nach. " +
+            "Ihre Gespräche und Einstellungen bleiben erhalten."
+        $KnopfLinks.Text = 'Prüfen und nachinstallieren'
+    }
     $KnopfRechts.Text = 'Abbrechen'; $KnopfRechts.Visible = $true
 }
 
 function Seite-Fortschritt {
     $script:Seite = 'laeuft'
+    $WahlCloud.Visible = $false; $WahlLokal.Visible = $false
+    $PcBox.Visible = $false
     $Protokoll.Visible = $false
     $Detail.Height = 40; $Detail.ForeColor = $Grau
     Logo 170
@@ -196,7 +347,8 @@ function Seite-Ende([bool]$Erfolg, [string]$Meldung) {
         $Balken.Value = 1000; $Prozent.Text = '100 %'
         for ($i = 0; $i -lt $Zeilen.Count; $i++) { $Zeilen[$i].Text = '✓   ' + $Schritte[$i]; $Zeilen[$i].ForeColor = $Gruen }
         $Titel.Text = 'Installation abgeschlossen'; $Titel.ForeColor = $Gruen
-        $Detail.Text = "Beim ersten Start geben Sie Ihrem Assistenten einen Namen und wählen Logo, Farbe, Hintergrund, Sprachen und Stimme. Viel Spaß!"
+        $Detail.Height = 56
+        $Detail.Text = "Später starten Sie Solaris mit »Solaris II starten« in diesem Ordner. Beim ersten Start geben Sie Ihrem Assistenten einen Namen und wählen Logo, Farbe, Hintergrund, Sprachen und Stimme. Viel Spaß!"
         $Detail.ForeColor = $Hell
         $KnopfLinks.Text = 'Assistent jetzt starten'
         $KnopfRechts.Text = 'Schließen'
@@ -226,6 +378,9 @@ function Starte-Installation {
     $argumente = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$Worker`"", '-OhneFenster')
     if ($NurCPU) { $argumente += '-NurCPU' }
     if ($OhneDenkmodell) { $argumente += '-OhneDenkmodell' }
+    if ($WahlSichtbar) { $argumente += $(if ($WahlLokal.Checked) { '-Lokal' } else { '-Cloud' }) }
+    elseif ($Lokal) { $argumente += '-Lokal' }
+    elseif ($Cloud) { $argumente += '-Cloud' }
     $script:Prozess = Start-Process -FilePath 'powershell.exe' -ArgumentList $argumente -WorkingDirectory $Root -WindowStyle Hidden -PassThru
     $null = $script:Prozess.Handle   # damit der Exitcode später lesbar ist
     $Timer.Start()
@@ -317,8 +472,10 @@ $KnopfLinks.Add_Click({
         'willkommen' { Starte-Installation }
         'fehler' { Starte-Installation }
         'fertig' {
-            $exe = Join-Path $Root 'KI-Assistent.exe'
-            if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $Root }
+            foreach ($name in 'KI-Assistent.exe', 'Talos.exe', 'Solaris II starten.bat') {
+                $exe = Join-Path $Root $name
+                if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -WorkingDirectory $Root; break }
+            }
             $Form.Close()
         }
     }
@@ -342,7 +499,10 @@ $Form.Add_FormClosing({
 })
 
 Seite-Willkommen
-$Form.Add_Shown({ $Form.Activate() })
+$Form.Add_Shown({
+    $Form.Activate()
+    if ($DirektPruefen) { Starte-Installation }
+})
 # Sicherheitshalber ausdrücklich sichtbar machen (falls Windows das Fenster versteckt starten wollte)
 $Form.Add_Load({
     try { [void][KI.Fenster]::ShowWindow($Form.Handle, 5) } catch {}

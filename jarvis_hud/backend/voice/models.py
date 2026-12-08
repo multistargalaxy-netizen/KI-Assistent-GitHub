@@ -1,13 +1,16 @@
+import logging
 import os
 import re
 from pathlib import Path
 from threading import Lock
-from runtime_config import configure
+from runtime_config import configure, whisper_cpu_only
 
 from .audio import rms
 from .profiles import VoiceProfiles
 
 # Laute ohne Inhalt (Husten, Räuspern, Lachen …), die Whisper gern als Wort ausgibt.
+LOG = logging.getLogger(__name__)
+
 NOISE_WORDS = {
     "cough", "coughs", "coughing", "hust", "husten", "hustet", "huste", "räusper", "räuspern", "hm", "hmm", "hmmm", "mhm",
     "äh", "ähm", "öhm", "uh", "uhm", "um", "umm", "ah", "oh", "ooh", "eh", "laugh", "laughs", "laughing", "lachen", "lacht",
@@ -60,16 +63,24 @@ def small_gpu() -> bool:
     return 0 < gpu_memory_mb() <= 10240
 
 
-def whisper_device() -> tuple[str, str]:
+def whisper_device(*, use_saved=True) -> tuple[str, str]:
     """Spracherkennung auf der Grafikkarte – bei kleinen Karten oder ohne NVIDIA auf dem Prozessor."""
     forced = os.environ.get("JARVIS_WHISPER_DEVICE", "").strip().lower()
-    if forced in ("cpu", "cuda"):
-        return (forced, "int8" if forced == "cpu" else "int8_float16")
-    # Auf der Grafikkarte ist die Erkennung um ein Vielfaches schneller. Bei kleinen Karten schafft das
-    # kurze Auslagern des Denkmodells während der eigenen Stimme den nötigen Platz (siehe profiles.py).
-    if gpu_memory_mb() == 0:
+    if forced == "cpu" or (use_saved and whisper_cpu_only()):
+        return ("cpu", "int8")
+    if forced == "cuda":
+        return ("cuda", "int8_float16")
+    # Kleine Grafikkarten haben zu wenig Platz für den Erkenner neben dem Denkmodell.
+    if gpu_memory_mb() < 4096:
         return ("cpu", "int8")
     return ("cuda", "int8_float16")
+
+
+def whisper_gpu_error(error):
+    message = str(error).casefold()
+    return any(indicator in message for indicator in (
+        "cuda", "cublas", "cudnn", "int8_float16", "target device", "out of memory", "winerror 126",
+    ))
 
 
 _G2P_MULTI = [("sch", "SH"), ("tsch", "CH"), ("ch", "HH"), ("ck", "K"), ("ph", "F"), ("qu", "K V"), ("ng", "NG"),
@@ -127,6 +138,12 @@ def is_noise(text: str) -> bool:
 ROOT = Path(__file__).resolve().parents[2]
 
 
+WHISPER_DATEIEN = {
+    "large-v3-turbo": ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "vocabulary.json"),
+    "small": ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt"),  # Sparmodus: ca. 0,5 GB, deutlich schneller
+}
+
+
 class VoiceModels:
     def __init__(self, env=None):
         default = Path(__file__).resolve().parent / "models"
@@ -137,6 +154,7 @@ class VoiceModels:
         self.short_peak = 0.0
         self.short_frames = self.short_silence = 0
         self.whisper = None
+        self.whisper_config = None
         self.whisper_lock = Lock()
         self.profiles = VoiceProfiles(self.file)
         # Keep the optional Windows DLL directory registered for this process.
@@ -149,10 +167,20 @@ class VoiceModels:
         return path
 
     def check_whisper_files(self) -> Path:
-        model = "large-v3-turbo"
-        for filename in ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "vocabulary.json"):
-            self.file(f"{model}/{filename}")
-        return self.root / model
+        # Sparmodus (schwacher PC): kleines Modell bevorzugen; sonst das große. Fehlt eins, wird das andere genommen.
+        try:
+            from leistung import sparmodus
+
+            spar = sparmodus()
+        except Exception:
+            spar = False
+        reihenfolge = ("small", "large-v3-turbo") if spar else ("large-v3-turbo", "small")
+        for model in reihenfolge:
+            if all((self.root / model / name).is_file() for name in WHISPER_DATEIEN[model]):
+                return self.root / model
+        for filename in WHISPER_DATEIEN[reihenfolge[0]]:
+            self.file(f"{reihenfolge[0]}/{filename}")
+        return self.root / reihenfolge[0]
 
     def wake_model(self):
         custom = assistant_word()
@@ -238,17 +266,38 @@ class VoiceModels:
                 return "Computer"
         return None
 
-    def transcribe(self, pcm: bytes) -> tuple[str, str]:
-        with self.whisper_lock:
-            return self._transcribe(pcm)
+    def probe_transcription(self, cpu_only: bool) -> str:
+        # Der Installer verwendet ein erzeugtes Testsignal ohne Mikrofon und ohne Sprachprofil.
+        from array import array
+        from math import pi, sin
 
-    def _transcribe(self, pcm: bytes) -> tuple[str, str]:
+        pcm = array("h", (int(3500 * sin(2 * pi * 280 * sample / 16000)) for sample in range(8000))).tobytes()
+        self.whisper_config = ("cpu", "int8") if cpu_only else whisper_device(use_saved=False)
+        self.transcribe(pcm, languages=("de",), vad_filter=False)
+        return self.whisper_config[0]
+
+    def transcribe(self, pcm: bytes, *, languages=None, vad_filter=True) -> tuple[str, str]:
+        with self.whisper_lock:
+            if self.whisper_config is None:
+                self.whisper_config = whisper_device()
+            try:
+                return self._transcribe(pcm, languages, vad_filter)
+            except (OSError, RuntimeError, ValueError) as error:
+                if self.whisper_config[0] != "cuda" or not whisper_gpu_error(error):
+                    raise
+                LOG.warning("Grafikkartenfehler bei der Spracherkennung. Wechsle auf CPU (%s).", error)
+                self.whisper = None
+                self.whisper_config = ("cpu", "int8")
+            return self._transcribe(pcm, languages, vad_filter)
+
+    def _transcribe(self, pcm: bytes, languages, vad_filter) -> tuple[str, str]:
         import numpy as np
 
+        device, compute = self.whisper_config
         if self.whisper is None:
             folder = self.check_whisper_files()
             dll_dir = self.env.get("JARVIS_CUDA_DLL_DIR")
-            if not self.cuda_dll_dirs and os.name == "nt":
+            if device == "cuda" and not self.cuda_dll_dirs and os.name == "nt":
                 nvidia = ROOT / "Python/Lib/site-packages/nvidia"
                 directories = [str(Path(dll_dir).resolve())] if dll_dir else [
                     str(directory) for directory in (
@@ -261,26 +310,31 @@ class VoiceModels:
                     os.environ["PATH"] = os.pathsep.join([*directories, os.environ.get("PATH", "")])
             from faster_whisper import WhisperModel
 
-            device, compute = whisper_device()
             extra = {"cpu_threads": max(4, (os.cpu_count() or 8) // 2)} if device == "cpu" else {}
             self.whisper = WhisperModel(str(folder), device=device, compute_type=compute, local_files_only=True, **extra)
-            self.whisper_on_cpu = device == "cpu"
         waveform = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+
         def run(language):
-            options = dict(language=language, beam_size=2 if getattr(self, "whisper_on_cpu", False) else 5,
+            options = dict(language=language, beam_size=2 if device == "cpu" else 5,
                            condition_on_previous_text=False,
-                           vad_filter=True, vad_parameters={"min_silence_duration_ms": 400}, temperature=0.0)
+                           vad_filter=vad_filter, vad_parameters={"min_silence_duration_ms": 400}, temperature=0.0)
             try:
-                return self.whisper.transcribe(waveform, hotwords=hotwords(), **options)
-            except Exception:
+                segments, info = self.whisper.transcribe(waveform, hotwords=hotwords(), **options)
+                return list(segments), info
+            except (OSError, RuntimeError, ValueError) as error:
+                if not vad_filter or (device == "cuda" and whisper_gpu_error(error)):
+                    raise
                 options.pop("vad_parameters", None)
                 options["vad_filter"] = False
-                return self.whisper.transcribe(waveform, **options)
+                segments, info = self.whisper.transcribe(waveform, **options)
+                return list(segments), info
 
         # Nur die in der Einrichtung gewählten Sprachen erkennen; die erste ist die Hauptsprache.
-        from .sprachen import active
+        if languages is None:
+            from .sprachen import active
 
-        allowed = active()
+            languages = active()
+        allowed = languages
         main_language = allowed[0]
         if len(allowed) == 1:
             segments, info = run(main_language)
@@ -292,11 +346,9 @@ class VoiceModels:
             if language != main_language and not (language in allowed and (info.language_probability or 0) >= 0.75):
                 segments, info = run(main_language)
                 language = main_language
-        segments = list(segments)
         if language != main_language and len(" ".join(seg.text for seg in segments).split()) < 3:
             # Ein, zwei Wörter in einer anderen Sprache sind meist Husten oder Geräusche: in der Hauptsprache neu erkennen.
             segments, info = run(main_language)
-            segments = list(segments)
             language = main_language
         parts = []
         for segment in segments:

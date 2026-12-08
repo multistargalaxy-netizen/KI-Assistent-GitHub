@@ -2,9 +2,11 @@
 # Lädt alles Nötige in den eigenen Ordner (nichts wird systemweit installiert, außer ggf. WebView2).
 # Kann jederzeit erneut gestartet werden: fertige Schritte werden übersprungen, Fehlendes wird ergänzt.
 param(
-    [switch]$NurCPU,          # PyTorch ohne Grafikkarten-Unterstützung installieren
+    [switch]$NurCPU,          # kleineres Denkmodell und Spracherkennung auf dem Prozessor
     [switch]$OhneDenkmodell,  # das große Ollama-Sprachmodell nicht laden
-    [switch]$OhneFenster      # ohne Willkommens- und Fertig-Fenster (nur Konsole)
+    [switch]$OhneFenster,     # ohne Willkommens- und Fertig-Fenster (nur Konsole)
+    [switch]$Lokal,           # lokales Denkmodell einrichten (rund 30 GB, starke Grafikkarte empfohlen)
+    [switch]$Cloud            # schlanker Cloud-Modus: kein lokales Denkmodell, KI über kostenlosen API-Schlüssel
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,6 +18,58 @@ $Hud = Join-Path $Root 'jarvis_hud'
 $Temp = Join-Path $Root '.runtime\installer'
 $Py = Join-Path $Hud 'Python\python.exe'
 $Steps = 10
+
+# KI-Modus: Cloud (schlank, kostenloser API-Schlüssel) oder lokales Modell
+$ModusDatei = Join-Path $Hud '.runtime\ki-modus.json'
+$KiModus = $null
+if ($Lokal) { $KiModus = 'lokal' } elseif ($Cloud) { $KiModus = 'cloud' }
+elseif (Test-Path -LiteralPath $ModusDatei) {
+    try { $KiModus = (Get-Content -LiteralPath $ModusDatei -Raw -Encoding UTF8 | ConvertFrom-Json).modus } catch { $KiModus = $null }
+}
+if ($KiModus -ne 'lokal' -and $KiModus -ne 'cloud') {
+    # Bestehende Installationen mit lokalem Modell bleiben lokal, neue starten schlank über die Cloud.
+    $KiModus = if (Test-Path -LiteralPath (Join-Path $Root 'Ollama\program\ollama.exe')) { 'lokal' } else { 'cloud' }
+}
+$CloudModus = $KiModus -eq 'cloud'
+
+# Sparmodus: schwache PCs erkennen (gleiche Schwelle wie backend/leistung.py) – kleinere Spracherkennung
+$Spar = $false
+try {
+    $ramGb = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
+    $Spar = ($ramGb -lt 7) -or ([Environment]::ProcessorCount -le 4)
+} catch { $Spar = $false }
+# Windows auf ARM (z. B. Snapdragon): Programme laufen per x64-Emulation – Sparmodus und Cloud-KI empfohlen
+$ArmPc = $false
+try { $ArmPc = @(Get-CimInstance Win32_Processor | Where-Object { $_.Architecture -eq 12 }).Count -gt 0 } catch { $ArmPc = $false }
+if ($ArmPc) { $Spar = $true }
+if (Test-Path -LiteralPath $ModusDatei) {
+    try {
+        $sparWahl = (Get-Content -LiteralPath $ModusDatei -Raw -Encoding UTF8 | ConvertFrom-Json).sparmodus
+        if ($sparWahl -eq 'an') { $Spar = $true } elseif ($sparWahl -eq 'aus') { $Spar = $false }
+    } catch { }
+}
+function StarterAnlegen {
+    # Schlanke Installation: ohne eigene EXE eine Startdatei in den Ordner legen
+    $vorhanden = @('KI-Assistent.exe', 'Talos.exe', 'Solaris II starten.bat') | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) }
+    if ($vorhanden) { return }
+    $text = "@echo off`r`nsetlocal`r`ncd /d `"%~dp0`"`r`n" +
+            "if not exist `"jarvis_hud\Python\pythonw.exe`" (`r`n  echo Solaris II ist noch nicht installiert. Bitte zuerst `"Installieren.bat`" starten.`r`n  pause`r`n  exit /b 1`r`n)`r`n" +
+            "start `"`" `"%~dp0jarvis_hud\Python\pythonw.exe`" -B `"%~dp0run_jarvis.py`" %*`r`n"
+    [System.IO.File]::WriteAllText((Join-Path $Root 'Solaris II starten.bat'), $text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function KiModusSpeichern([string]$Modus) {
+    $voll = $false
+    if (Test-Path -LiteralPath $ModusDatei) {
+        try { $voll = (Get-Content -LiteralPath $ModusDatei -Raw -Encoding UTF8 | ConvertFrom-Json).cloud_voll -eq $true } catch { $voll = $false }
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ModusDatei) | Out-Null
+    $spar = 'auto'
+    if (Test-Path -LiteralPath $ModusDatei) {
+        try { $wahl = (Get-Content -LiteralPath $ModusDatei -Raw -Encoding UTF8 | ConvertFrom-Json).sparmodus; if ($wahl -eq 'an' -or $wahl -eq 'aus') { $spar = $wahl } } catch { }
+    }
+    [IO.File]::WriteAllText($ModusDatei, (@{ modus = $Modus; cloud_voll = $voll; sparmodus = $spar } | ConvertTo-Json))
+}
 New-Item -ItemType Directory -Force -Path $Temp | Out-Null
 foreach ($name in 'tmp', 'roaming', 'local') { New-Item -ItemType Directory -Force -Path (Join-Path $Root ".runtime\$name") | Out-Null }
 Start-Transcript -Path (Join-Path $Root 'installieren.log') -Append | Out-Null
@@ -99,7 +153,7 @@ function ModellLaden([string]$Name) {
     $client = New-Object System.Net.Http.HttpClient
     $client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
     try {
-        $anfrage = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, 'http://127.0.0.1:11500/api/pull')
+        $anfrage = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "http://$($env:OLLAMA_HOST)/api/pull")
         $anfrage.Content = New-Object System.Net.Http.StringContent(('{"name":"' + $Name + '","stream":true}'), [System.Text.Encoding]::UTF8, 'application/json')
         $antwort = $client.SendAsync($anfrage, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
         $null = $antwort.EnsureSuccessStatusCode()
@@ -131,6 +185,77 @@ function Entpacken([string]$Zip, [string]$Ziel) {
 function Starte([string]$Programm, [string[]]$Argumente) {
     & $Programm @Argumente
     if ($LASTEXITCODE -ne 0) { throw ((Split-Path $Programm -Leaf) + " meldet Fehler $LASTEXITCODE") }
+}
+
+function LeichteModelle([bool]$Cpu) {
+    return [ordered]@{
+        chat = @{ name = 'qwen2.5:1.5b'; reserveGiB = 2; cpu_only = $Cpu }
+        coder = @{ name = 'qwen2.5-coder:1.5b'; reserveGiB = 2 }
+        vision = @{ name = 'qwen3-vl:2b'; reserveGiB = 4 }
+        embeddings = @{ name = 'nomic-embed-text'; reserveGiB = 0.5 }
+    }
+}
+
+function ModellkonfigurationSpeichern($Auswahl) {
+    $konfiguration = Join-Path $Hud 'ollama_models.json'
+    $zwischen = $konfiguration + '.installer-tmp'
+    [IO.File]::WriteAllText($zwischen, ($Auswahl | ConvertTo-Json -Depth 3))
+    if ([IO.File]::Exists($konfiguration)) {
+        [IO.File]::Replace($zwischen, $konfiguration, [NullString]::Value)
+    } else {
+        [IO.File]::Move($zwischen, $konfiguration)
+    }
+}
+
+function DenkmodelleEinrichten([string]$OllamaExe, $Auswahl, [bool]$Cpu) {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    try {
+        $listener.Start()
+        $port = $listener.LocalEndpoint.Port
+    } finally { $listener.Stop() }
+    $env:OLLAMA_HOST = "127.0.0.1:$port"
+    if ($Cpu) {
+        $env:CUDA_VISIBLE_DEVICES = '-1'
+        $env:HIP_VISIBLE_DEVICES = '-1'
+        $env:ROCR_VISIBLE_DEVICES = '-1'
+        $env:GGML_VK_VISIBLE_DEVICES = '-1'
+    }
+    $service = Start-Process $OllamaExe -ArgumentList 'serve' -WindowStyle Hidden -PassThru
+    try {
+        $bereit = $false
+        for ($i = 0; $i -lt 30 -and -not $service.HasExited; $i++) {
+            try {
+                $null = Invoke-RestMethod "http://$($env:OLLAMA_HOST)/api/version" -TimeoutSec 2
+                $bereit = $true
+                break
+            } catch { Start-Sleep -Seconds 2 }
+        }
+        # Startet der Dienst nicht (z. B. Grafiktreiber), greift derselbe Rückfall auf den Prozessor wie bei einem stummen Modell.
+        if (-not $bereit -or $service.HasExited) { throw [System.InvalidOperationException]::new('Der lokale Ollama-Dienst konnte nicht starten.') }
+
+        foreach ($entry in $Auswahl.GetEnumerator()) {
+            Info ("Lade " + $entry.Value.name + ' ...')
+            try { ModellLaden $entry.Value.name }
+            catch {
+                Info ('Zweiter Versuch für ' + $entry.Value.name + ' ...')
+                Starte $OllamaExe @('pull', $entry.Value.name)
+            }
+        }
+
+        Info 'Prüfe, ob das Denkmodell antwortet ...'
+        $options = @{ num_predict = 4; num_ctx = 2048 }
+        if ($Cpu) { $options['num_gpu'] = 0 }
+        $probe = @{ model = $Auswahl.chat.name; prompt = 'OK'; stream = $false; options = $options } | ConvertTo-Json -Depth 3
+        try {
+            $reply = Invoke-RestMethod "http://$($env:OLLAMA_HOST)/api/generate" -Method Post -ContentType 'application/json' -Body $probe -TimeoutSec 180
+            if (-not $reply.done -or -not $reply.eval_count) { throw 'Das Modell hat keinen Antworttext erzeugt.' }
+        } catch {
+            throw [System.InvalidOperationException]::new('Ollama konnte das Denkmodell nicht ausführen.', $_.Exception)
+        }
+    } finally {
+        if (-not $service.HasExited) { Stop-Process -InputObject $service -Force -ErrorAction SilentlyContinue }
+        $service.Dispose()
+    }
 }
 
 # ------------------------------------------------------------------ Willkommens- und Fertig-Fenster
@@ -250,8 +375,11 @@ try {
     $drive = Get-PSDrive -Name (Split-Path -Qualifier $Root).TrimEnd(':')
     $freeGb = [math]::Round($drive.Free / 1GB, 1)
     Write-Host "  Freier Platz auf $($drive.Name): $freeGb GB" -ForegroundColor White
-    if ($freeGb -lt 25) {
-        throw "Zu wenig Platz auf Laufwerk $($drive.Name): ($freeGb GB frei, mindestens 25 GB nötig). Bitte Platz schaffen oder auf ein anderes Laufwerk kopieren."
+    $mindestGb = if ($CloudModus) { 8 } else { 25 }
+    if ($CloudModus) { Write-Host '  KI-Modus: schlank über Cloud (kostenloser API-Schlüssel, kein großes Denkmodell)' -ForegroundColor White }
+    else { Write-Host '  KI-Modus: lokales Denkmodell (Offline-Modus)' -ForegroundColor White }
+    if ($freeGb -lt $mindestGb) {
+        throw "Zu wenig Platz auf Laufwerk $($drive.Name): ($freeGb GB frei, mindestens $mindestGb GB nötig). Bitte Platz schaffen oder auf ein anderes Laufwerk kopieren."
     }
 
     # ------------------------------------------------------------------ 1. Grafikkarte
@@ -263,8 +391,12 @@ try {
         $line = & $smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1
         if ($line) { $parts = $line -split ','; $gpu = $parts[0].Trim(); $vram = [int]$parts[1].Trim() }
     }
-    if ($gpu) { Fertig "NVIDIA $gpu mit $([math]::Round($vram / 1024)) GB - schnelle Version mit Grafikkarte" }
-    else { Fertig 'Keine NVIDIA-Grafikkarte gefunden - Version für den Prozessor (langsamer, aber vollständig)' }
+    $cpuOnly = [bool]($NurCPU -or ($gpu -and $vram -lt 4096))
+    $cuda = [bool]($gpu -and -not $cpuOnly)
+    if ($cuda) { Fertig "NVIDIA $gpu mit $([math]::Round($vram / 1024)) GB - schnelle Version mit Grafikkarte" }
+    elseif ($gpu) { Fertig "NVIDIA $gpu mit $([math]::Round($vram / 1024)) GB - leichtes Modell im Prozessorbetrieb" }
+    elseif ($NurCPU) { Fertig 'Prozessorbetrieb wurde ausgewählt' }
+    else { Fertig 'Keine NVIDIA-Grafikkarte gefunden - leichte Modellauswahl und Spracherkennung auf dem Prozessor' }
 
     # ------------------------------------------------------------------ 2. Python
     $current = 2; Schritt 2 'Python 3.12 (portabel)'
@@ -285,10 +417,12 @@ try {
 
     # ------------------------------------------------------------------ 3. Python-Pakete
     $current = 3; Schritt 3 'Programmpakete (PyTorch, Spracherkennung, Stimmen ...)'
-    if ($gpu) { $index = 'https://download.pytorch.org/whl/cu128' } else { $index = 'https://download.pytorch.org/whl/cpu' }
+    # Im Cloud-Modus nur die kleine Prozessor-Version von PyTorch (für die Personen-Erkennung) – spart Gigabytes.
+    $torchCuda = [bool]($cuda -and -not $CloudModus)
+    if ($torchCuda) { $index = 'https://download.pytorch.org/whl/cu128' } else { $index = 'https://download.pytorch.org/whl/cpu' }
     PipStarte @('install', '--no-warn-script-location', 'torch==2.8.0', 'torchaudio==2.8.0', '--index-url', $index)
     $requirements = Join-Path $Hud 'requirements-lock.txt'
-    if (-not $gpu) {
+    if (-not $torchCuda) {
         $cpu = Join-Path $Temp 'requirements-cpu.txt'
         [IO.File]::WriteAllLines($cpu, [string[]](Get-Content $requirements | Where-Object { $_ -notmatch '^nvidia-' }))
         $requirements = $cpu
@@ -372,11 +506,17 @@ try {
 
     # ------------------------------------------------------------------ 9. Ollama + Denkmodell
     $current = 9; Schritt 9 'Ollama und Denkmodell'
+    $ollamaProblem = $null
+    if ($CloudModus) {
+        # Kein lokales Denkmodell: Antworten kommen über den kostenlosen API-Schlüssel (Einrichtung beim ersten Start).
+        $models = LeichteModelle $true
+        Fertig 'Cloud-Modus: kein lokales Denkmodell nötig (spart rund 25 GB)'
+    } else {
     $ollamaDir = Join-Path $Root 'Ollama\program'
     $ollama = Join-Path $ollamaDir 'ollama.exe'
     $ollamaFehlt = -not (Test-Path -LiteralPath $ollama)
     $ollamaZuAlt = $false
-    if (-not $ollamaFehlt -and $vram -lt 22000 -and -not $OhneDenkmodell) {
+    if (-not $ollamaFehlt -and -not $OhneDenkmodell) {
         # Qwen3-VL benötigt mindestens Ollama 0.12.7.
         $ausgabe = & {
             $ErrorActionPreference = 'Continue'
@@ -394,7 +534,9 @@ try {
         Expand-Archive -Path $zip -DestinationPath $ollamaDir -Force
     }
     # Modelle passend zum Grafikspeicher auswählen.
-    if ($vram -ge 22000) {
+    if (-not $cuda) {
+        $models = LeichteModelle $cpuOnly
+    } elseif ($vram -ge 22000) {
         $models = [ordered]@{
             chat = @{ name = 'qwen2.5:32b'; reserveGiB = 20 }; coder = @{ name = 'qwen2.5-coder:32b'; reserveGiB = 21 }
             vision = @{ name = 'qwen2.5vl:7b'; reserveGiB = 7 }; embeddings = @{ name = 'nomic-embed-text'; reserveGiB = 0.5 } }
@@ -403,38 +545,48 @@ try {
             chat = @{ name = 'qwen2.5:7b'; reserveGiB = 5 }; coder = @{ name = 'qwen2.5-coder:7b'; reserveGiB = 5 }
             vision = @{ name = 'qwen3-vl:2b'; reserveGiB = 4 }; embeddings = @{ name = 'nomic-embed-text'; reserveGiB = 0.5 } }
     }
+    $ollamaProblem = $null
     if (-not $OhneDenkmodell) {
-        # Eigener Ollama-Dienst auf einem freien Anschluss, damit die Modelle sicher in diesem Ordner landen.
         $env:OLLAMA_MODELS = Join-Path $Root 'OllamaModels'
-        $env:OLLAMA_HOST = '127.0.0.1:11500'
         $env:OLLAMA_NO_CLOUD = '1'
-        $service = Start-Process $ollama -ArgumentList 'serve' -WindowStyle Hidden -PassThru
-        # warten, bis der Dienst antwortet (höchstens 60 Sekunden)
-        for ($i = 0; $i -lt 30; $i++) {
-            Start-Sleep -Seconds 2
-            try { $null = Invoke-RestMethod 'http://127.0.0.1:11500/api/version' -TimeoutSec 2; break } catch {}
-        }
-        try {
-            foreach ($entry in $models.GetEnumerator()) {
-                Info ("Lade " + $entry.Value.name + ' ...')
-                try { ModellLaden $entry.Value.name }
-                catch {
-                    # Ausweg: wie bisher über das Ollama-Programm laden
-                    Info ('Zweiter Versuch für ' + $entry.Value.name + ' ...')
-                    Starte $ollama @('pull', $entry.Value.name)
-                }
+        try { DenkmodelleEinrichten $ollama $models $cpuOnly }
+        catch [System.InvalidOperationException] {
+            if (-not $cpuOnly) {
+                Info 'Das Denkmodell konnte nicht antworten. Solaris wechselt auf ein kleineres Modell im Prozessorbetrieb.'
+                $cpuOnly = $true
+                $models = LeichteModelle $true
+                try { DenkmodelleEinrichten $ollama $models $cpuOnly }
+                catch [System.InvalidOperationException] { $ollamaProblem = $_.Exception.Message }
+            } else {
+                $ollamaProblem = $_.Exception.Message
             }
-        } finally { Stop-Process -Id $service.Id -Force -ErrorAction SilentlyContinue }
+        }
     }
-    [IO.File]::WriteAllText((Join-Path $Hud 'ollama_models.json'), ($models | ConvertTo-Json -Depth 3))
-    Fertig 'Ollama bereit'
+    if ($ollamaProblem) { Info 'Denkmodell konnte noch nicht starten. Die übrige Einrichtung läuft weiter.' }
+    else {
+        ModellkonfigurationSpeichern $models
+        Fertig 'Ollama bereit'
+    }
+    }
 
     # ------------------------------------------------------------------ 10. Stimmen und Spracherkennung
     $current = 10; Schritt 10 'Spracherkennung und Stimmen'
     $env:JARVIS_VOICE_MODELS = Join-Path $Root 'voice_models'
     Push-Location (Join-Path $Hud 'backend')
     try {
-        if ($gpu) { Starte $Py @('-m', 'voice.setup_assets', '--extras') } else { Starte $Py @('-m', 'voice.setup_assets') }
+        $assets = @('-m', 'voice.setup_assets', '--extras')
+        if ($CloudModus) { $assets += @('--ohne-xtts', '--gedaechtnis') }
+        if ($Spar) { $assets += '--klein'; Info 'Sparmodus: schwacher PC erkannt - kleine, schnelle Spracherkennung' }
+        Starte $Py $assets
+        Info 'Prüfe die Spracherkennung mit einem Testsignal ...'
+        $sprachModus = if ($cpuOnly -or $CloudModus) { 'cpu' } else { 'auto' }
+        $probe = & $Py -B -m voice.setup_assets --check-asr $sprachModus
+        if ($LASTEXITCODE -ne 0 -or -not ($probe -match '^ASR_DEVICE=(cpu|cuda)$')) {
+            throw 'Die Spracherkennung konnte im Einrichtungstest nicht gestartet werden.'
+        }
+        $models.chat['asr_cpu_only'] = [bool]($probe -contains 'ASR_DEVICE=cpu')
+        $anzeige = if ($models.chat.asr_cpu_only) { 'Prozessor' } else { 'Grafikkarte' }
+        Fertig "Spracherkennung geprüft ($anzeige)"
         # Begrüßungsansagen der Einrichtung mit den geladenen Stimmen neu sprechen (ohne festen Assistenten-Namen)
         Starte $Py @('-m', 'voice.setup_narration', '--onboarding')
     } finally { Pop-Location }
@@ -442,17 +594,26 @@ try {
     $built = Join-Path $Hud 'frontend\dist\assets\onboarding'
     if ((Test-Path $spoken) -and (Test-Path $built)) { Copy-Item (Join-Path $spoken '*') $built -Force }
     Fertig 'Stimmen bereit'
+    if ($ollamaProblem) {
+        throw 'Die Spracherkennung ist bereit. Das Denkmodell konnte auch im Prozessorbetrieb nicht starten. Schließen Sie andere Programme und starten Sie den Installer erneut.'
+    }
+    ModellkonfigurationSpeichern $models
+    KiModusSpeichern $KiModus
+    StarterAnlegen
 
     Write-Host ''
-    Write-Host '  Installation abgeschlossen. Jetzt "KI-Assistent.exe" starten.' -ForegroundColor Green
+    Write-Host '  Installation abgeschlossen. Jetzt "Solaris II starten.bat" (oder KI-Assistent.exe) starten.' -ForegroundColor Green
     Write-Host '  Beim ersten Start wählen Sie Namen, Logo, Farbe und Hintergrund Ihres Assistenten.' -ForegroundColor Green
     Stop-Transcript | Out-Null
     $fertigText = "Alles ist eingerichtet.`n`nBeim ersten Start geben Sie Ihrem Assistenten einen Namen, " +
                   "wählen Logo, Farbe, Hintergrund, Sprachen und Stimme. Viel Spaß!"
+    if ($CloudModus) { $fertigText += "`n`nDanach richten Sie in 2 Minuten einen kostenlosen KI-Schlüssel ein (Groq oder Google Gemini)." }
     # Im grafischen Installer (-OhneFenster) startet nur der Knopf dort den Assistenten – hier nichts automatisch starten.
     if (-not $OhneFenster -and (Zeige-Fenster 'Installation abgeschlossen' $fertigText 'Assistent jetzt starten' 'Schließen')) {
-        $exe = Join-Path $Root 'KI-Assistent.exe'
-        if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $Root }
+        foreach ($name in 'KI-Assistent.exe', 'Talos.exe', 'Solaris II starten.bat') {
+            $exe = Join-Path $Root $name
+            if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -WorkingDirectory $Root; break }
+        }
     }
     exit 0
 }

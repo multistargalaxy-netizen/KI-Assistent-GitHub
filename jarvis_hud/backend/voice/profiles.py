@@ -4,6 +4,7 @@ import textwrap
 from pathlib import Path
 
 import numpy as np
+from runtime_config import whisper_cpu_only
 
 LOG = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[2]
@@ -258,7 +259,7 @@ class VoiceProfiles:
             from TTS.tts.configs.xtts_config import XttsConfig
             from TTS.tts.models.xtts import Xtts
 
-            device = "cuda" if torch.cuda.is_available() else "cpu"
+            device = "cuda" if torch.cuda.is_available() and not whisper_cpu_only() else "cpu"
             path = self.file("xtts/config.json")
             for name in ("model.pth", "vocab.json"):
                 self.file(f"xtts/{name}")

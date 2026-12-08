@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { MikrofonWahl } from './AudioRoute.jsx'
 import HologramCanvas from './components/hologram/HologramCanvas.jsx'
 import { VoiceScope } from './DeckGraphics.jsx'
 import VoiceSettings, { VoiceChoices, voiceLabel } from './VoiceSettings.jsx'
@@ -15,7 +16,57 @@ export function Readout({ settings, send }) {
   </label>
 }
 
-export default function VoiceOnboarding({ audioRoute, settings, calibration, sample, voice, voiceError, send, rotation, signals, sound, identity = null, reactorDesign }) {
+export function InstallationCheck({ disabled = false, onCancel, onStart }) {
+  const [launching, setLaunching] = useState(false)
+  const [error, setError] = useState('')
+
+  async function check() {
+    setLaunching(true)
+    setError('')
+    onStart?.()
+    try {
+      const result = await window.pywebview.api.check_installation()
+      if (result?.ok) return
+      setError(result?.error || 'Die Installationsprüfung konnte nicht geöffnet werden.')
+    } catch {
+      setError('Die Installationsprüfung konnte nicht geöffnet werden.')
+    }
+    setLaunching(false)
+  }
+
+  return <div className="installation-check">
+    <p>Solaris lädt fehlende Dateien in den Ordner deiner aktuellen Installation. Den Fortschritt siehst du im Solaris-Fenster in Prozent. Talos schließt sich für die Prüfung.</p>
+    <div className="studio-actions">
+      {onCancel && <button type="button" className="secondary" autoFocus disabled={launching} onClick={onCancel}>Später</button>}
+      <button type="button" className={onCancel ? 'zj-knopf' : 'secondary'} disabled={disabled || launching} onClick={check}>
+        {launching ? 'Einrichtung wird geöffnet …' : onCancel ? 'Prüfen und nachinstallieren' : 'Installation prüfen'}
+      </button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </div>
+}
+
+export function InstallationRepairDialog({ findings, onClose, onStart }) {
+  const dialog = useRef(null)
+  useEffect(() => {
+    const element = dialog.current
+    if (element && !element.open) element.showModal()
+  }, [])
+
+  function close() {
+    dialog.current.close()
+    onClose()
+  }
+
+  return <dialog ref={dialog} className="zj-modal installation-repair-dialog" aria-labelledby="installation-repair-title"
+    onCancel={event => { event.preventDefault(); close() }}>
+    <h2 id="installation-repair-title">Solaris II · Installation prüfen</h2>
+    <ul>{findings.map((item, index) => <li key={index}>{item}</li>)}</ul>
+    <InstallationCheck onCancel={close} onStart={onStart} />
+  </dialog>
+}
+
+export default function VoiceOnboarding({ audioRoute, settings, calibration, sample, voice, voiceError, send, rotation, signals, sound, identity = null, reactorDesign, installationCheckAvailable }) {
   const [step, setStep] = useState(0)
   const owner = settings.people?.find(person => person.id === 'owner')
   const [name, setName] = useState(owner?.name ?? '')
@@ -160,6 +211,7 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
         <h3 className="setup-subtitle">Sprachen</h3>
         <LanguagePicker settings={settings} send={submit} />
         <p>Deine Angaben bleiben im portablen Solaris-Ordner.</p>
+        {installationCheckAvailable && <InstallationCheck disabled={finishing} />}
         <button type="button" className="text-button replay-welcome" onClick={() => playClip('welcome')}>Begrüßung anhören</button>
       </>}
       {step === 1 && <>
@@ -188,7 +240,8 @@ export default function VoiceOnboarding({ audioRoute, settings, calibration, sam
         <Readout settings={settings} send={submit} />
       </>}
       {step === 2 && <>
-        <p>Bleib während der vier Sekunden kurz still. Der Assistent misst den Raumpegel über das Windows-Standardmikrofon.</p>
+        <div className="audio-settings"><MikrofonWahl state={audioRoute} send={submit} /></div>
+        <p>Danach: Bleib während der vier Sekunden kurz still. Der Assistent misst den Raumpegel über das gewählte Mikrofon.</p>
         <label>Mikrofonpegel <meter min="0" max="1" value={settings.calibrating ? calibration?.level ?? 0 : 0} /></label>
         <button type="button" className="secondary" disabled={settings.calibrating}
           onClick={() => { stopClip(); submit('voice_calibrate') }}>

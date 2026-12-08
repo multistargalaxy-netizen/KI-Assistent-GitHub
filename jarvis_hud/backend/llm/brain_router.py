@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Final
 
 import httpx
@@ -21,7 +22,7 @@ GEMINI_FREE = {GEMINI_MODEL, "gemini-3.1-flash-lite"}
 GROQ_FREE = {GROQ_MODEL, "openai/gpt-oss-20b"}
 FREE_ID = re.compile(r"[a-z0-9._-]+/[a-z0-9._-]+:free")
 PUBLIC_SYSTEM: Final = (
-    "Du bist J.A.R.V.I.S. Sprich den Nutzer als Sir an und antworte knapp und präzise in seiner Sprache. "
+    "Du bist ein persönlicher KI-Assistent. Sprich den Nutzer als Sir an und antworte knapp und präzise in seiner Sprache. "
     "Du bist ein Textassistent ohne Zugriff auf seine Geräte, Dateien, Konten, Erinnerungen, "
     "vorherige Nachrichten oder Werkzeuge. Behaupte keine ausgeführte Aktion."
 )
@@ -96,6 +97,14 @@ class BrainUnavailable(ValueError):
     pass
 
 
+# Hinweise, wenn im Cloud-Modus kein lokales Modell da ist
+NUR_PC = ("Für diese Anfrage braucht der Assistent dein Gedächtnis oder Zugriff auf deinen PC. "
+          "Schalte unter Einstellungen › KI-Modell & API „Gedächtnis & PC-Steuerung über Cloud“ ein "
+          "oder richte dort das lokale Modell ein.")
+KEIN_ANBIETER = ("Es ist noch kein KI-Zugang eingerichtet. Unter Einstellungen › KI-Modell & API kannst du "
+                 "kostenlos einen Groq- oder Gemini-Schlüssel hinterlegen.")
+
+
 async def local_completion(client, model, options, report_delta):
     stream = await client.chat.completions.create(model=model, stream=True, timeout=LOCAL_TIMEOUT, **options)
     text = []
@@ -132,9 +141,15 @@ async def local_completion(client, model, options, report_delta):
 
 
 class BrainRouter:
-    def __init__(self, local, env, gpu_load, *, transport=None):
+    def __init__(self, local, env, gpu_load, *, transport=None, local_available=True):
         self.local = local
         self.gpu_load = gpu_load
+        self.transport = transport
+        self.local_available = local_available
+        self._setup(env)
+
+    def _setup(self, env):
+        transport = self.transport
         self.providers = configured(env)
         self.clients = {
             name: AsyncOpenAI(
@@ -148,10 +163,21 @@ class BrainRouter:
             for name, provider in self.providers.items()
         }
         requested = env.get("JARVIS_BRAIN_MODE", "smart").strip().casefold()
-        self.default_mode = requested if self.supports(requested) else "ollama"
+        if not self.local_available:
+            requested = requested if requested in self.providers else "smart"
+        self.default_mode = requested if self.supports(requested) else ("ollama" if self.local_available else "smart")
+
+    async def reload(self, env):
+        """Neue oder geänderte Schlüssel sofort übernehmen – ohne Neustart."""
+        old = self.clients
+        self._setup(env)
+        for client in old.values():
+            await client.close()
 
     def supports(self, mode):
-        return mode == "ollama" or mode in self.providers or (mode == "smart" and bool(self.providers))
+        if mode == "ollama":
+            return self.local_available
+        return mode in self.providers or (mode == "smart" and bool(self.providers))
 
     async def close(self):
         for client in self.clients.values():
@@ -160,12 +186,20 @@ class BrainRouter:
     def can_remote(self, mode):
         return mode in self.providers or (mode == "smart" and bool(self.providers))
 
-    async def complete(self, mode, *, model=LOCAL_MODEL, messages, external_text, report, report_delta=None, **options):
-        remote_allowed = external_text is not None and self.can_remote(mode)
+    async def complete(self, mode, *, model=LOCAL_MODEL, messages, external_text, report, report_delta=None,
+                       full_cloud=False, **options):
+        # full_cloud: der Nutzer hat zugestimmt, dass die Cloud Gedächtnis-Kontext und Werkzeuge bekommt.
+        if mode == "ollama" and not self.local_available:
+            mode = "smart"
+        remote_allowed = (full_cloud or external_text is not None) and self.can_remote(mode)
         remotes = [name for name in ORDER if name in self.providers] if mode == "smart" else [mode]
-        hot_gpu = remote_allowed and mode == "smart" and self.gpu_load() > 95
+        hot_gpu = remote_allowed and mode == "smart" and self.local_available and self.gpu_load() > 95
+        if not remote_allowed and not self.local_available:
+            raise BrainUnavailable(NUR_PC if self.providers else KEIN_ANBIETER)
         if not remote_allowed:
             route, reason = ["ollama"], "local_task" if mode != "ollama" else "local"
+        elif not self.local_available:
+            route, reason = remotes, "manual" if mode != "smart" else "cloud"
         elif mode != "smart":
             route, reason = remotes, "manual"
         elif hot_gpu:
@@ -187,9 +221,14 @@ class BrainRouter:
             else:
                 provider = self.providers[name]
                 client, selected = self.clients[name], provider.model
-                request = {"messages": [{"role": "system", "content": PUBLIC_SYSTEM},
-                                        {"role": "user", "content": external_text}],
-                           "max_tokens": 1600}
+                if full_cloud:
+                    # Mit Zustimmung: kompletter Verlauf inkl. Gedächtnis-Kontext und Werkzeugliste.
+                    request = {"messages": messages, **options}
+                    request.setdefault("max_tokens", 1600)
+                else:
+                    request = {"messages": [{"role": "system", "content": PUBLIC_SYSTEM},
+                                            {"role": "user", "content": external_text}],
+                               "max_tokens": 1600}
                 if name == "openrouter":
                     request["extra_body"] = {"provider": {"max_price": {"prompt": 0, "completion": 0, "request": 0}}}
                 if name == "groq":
@@ -205,7 +244,7 @@ class BrainRouter:
                 message = choice.message if choice else None
                 rejected = {"content_filter"} if name == "ollama" else {"length", "content_filter"}
                 if (message is None or
-                        (message.tool_calls and name != "ollama") or
+                        (message.tool_calls and name != "ollama" and not full_cloud) or
                         (not message.tool_calls and (not (message.content or "").strip() or
                                                      choice.finish_reason in rejected))):
                     raise BrainUnavailable("Das Modell lieferte keine vollständige Textantwort.")
@@ -224,3 +263,34 @@ class BrainRouter:
         if not remote_allowed and local_error is not None:
             raise local_error
         raise BrainUnavailable("Kein erreichbarer Gratisanbieter konnte diese Anfrage beantworten.")
+
+
+class CloudKlient:
+    """Verhält sich wie ein OpenAI-Client, schickt aber an den ersten erreichbaren Gratisanbieter.
+
+    Für Lernfunktionen im Cloud-Modus (ohne lokales Modell). `erlaubt` entscheidet bei jedem Aufruf,
+    ob der Inhalt an die Cloud darf (z. B. nur mit Zustimmung des Nutzers)."""
+
+    def __init__(self, router, erlaubt=lambda: True):
+        self.router = router
+        self.erlaubt = erlaubt
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    async def _create(self, *, model=None, messages, **options):
+        if not self.erlaubt():
+            raise BrainUnavailable(NUR_PC)
+        namen = [name for name in ORDER if name in self.router.providers]
+        if not namen:
+            raise BrainUnavailable(KEIN_ANBIETER)
+        letzter = None
+        for name in namen:
+            anfrage = dict(options)
+            anfrage.setdefault("max_tokens", 1600)
+            if name == "groq":
+                anfrage["reasoning_effort"] = "low"
+            try:
+                return await self.router.clients[name].chat.completions.create(
+                    model=self.router.providers[name].model, messages=messages, **anfrage)
+            except APIError as error:
+                letzter = error
+        raise BrainUnavailable("Kein Gratisanbieter konnte die Lern-Anfrage beantworten.") from letzter

@@ -19,6 +19,21 @@ function form(b, h, m0, m1) {
   ].join('')
 }
 
+// Texte links in der Leiste dürfen nicht unter das Mittelstück laufen: Breite bis kurz davor begrenzen, sonst ausblenden.
+const LINKS = ':scope > .zj-zustand, :scope > .zj-hinweis, :scope > .zj-seitentitel'
+function platzLinks(el, m) {
+  const hinweis = el.querySelector(':scope > .zj-hinweis')
+  for (const t of el.querySelectorAll(LINKS)) {
+    t.style.maxWidth = ''; t.style.visibility = ''; t.style.display = ''
+    if (!m) continue
+    // Ein Hinweis (Diktat, Meldung) ist wichtiger als die Zustandszeile → er bekommt den Platz.
+    if (hinweis && t.classList.contains('zj-zustand')) { t.style.display = 'none'; continue }
+    const frei = Math.floor(m.left - t.getBoundingClientRect().left - 14)
+    t.style.maxWidth = Math.max(0, frei) + 'px'
+    if (frei < 48) t.style.visibility = 'hidden'
+  }
+}
+
 export default function KopfForm() {
   const anker = useRef(null)
   const [d, setD] = useState('')
@@ -33,6 +48,7 @@ export default function KopfForm() {
       const b = Math.round(box.width), h = Math.round(box.height)
       setMasse([b, h])
       setD(form(b, h, m ? Math.round(m.left - box.left) : 0, m ? Math.round(m.right - box.left) : 0))
+      platzLinks(el, m)
     }
     messen()
     const beobachter = new ResizeObserver(messen)
@@ -40,7 +56,10 @@ export default function KopfForm() {
     const mitte = el.querySelector('.zj-kopfmitte')
     if (mitte) beobachter.observe(mitte)
     window.addEventListener('resize', messen)
-    return () => { beobachter.disconnect(); window.removeEventListener('resize', messen) }
+    // Text links (Zustand, Hinweise) ändert sich ohne Größenänderung der Leiste → bei Textänderung neu begrenzen.
+    const texte = new MutationObserver(() => platzLinks(el, el.querySelector('.zj-kopfmitte')?.offsetParent ? el.querySelector('.zj-kopfmitte').getBoundingClientRect() : null))
+    texte.observe(el, { childList: true, characterData: true, subtree: true })
+    return () => { beobachter.disconnect(); texte.disconnect(); window.removeEventListener('resize', messen) }
   }, [])
   return <>
     <span ref={anker} hidden />

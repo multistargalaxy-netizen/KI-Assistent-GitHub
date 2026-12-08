@@ -16,7 +16,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from runtime_config import OLLAMA_ORIGIN, ROOT, developer_mode, model_directory
+from runtime_config import OLLAMA_ORIGIN, ROOT, developer_mode, model_directory, ollama_cpu_only
 from self_upgrade import evolution
 from self_upgrade.skills import CreateSkill, SkillRegistry, validate
 
@@ -243,6 +243,21 @@ def studio_check():
     return problems
 
 
+def speech_installation_check():
+    from voice.models import VoiceModels, gpu_memory_mb
+
+    try:
+        VoiceModels().check_whisper_files()
+        speech_ok = True
+    except FileNotFoundError:
+        speech_ok = False
+    return speech_ok, gpu_memory_mb()
+
+
+class _CloudModus(Exception):
+    pass
+
+
 async def inspect(local_http, repairs, notes):
     backend = await asyncio.to_thread(backend_check)
     backend_ok = not backend
@@ -251,15 +266,32 @@ async def inspect(local_http, repairs, notes):
             await asyncio.to_thread(snapshot_healthy)
         except (OSError, ValueError, subprocess.SubprocessError):
             notes.append("Grundstand für die automatische Git-Wiederherstellung konnte nicht gespeichert werden.")
+    from llm import ki_modus
+    cloud = ki_modus.nur_cloud()
     try:
+        if cloud:
+            raise _CloudModus  # Cloud-Modus: keine lokalen Denkmodelle nötig
         output = await local_http.get(f"{OLLAMA_ORIGIN}/api/tags", timeout=4)
         output.raise_for_status()
         installed = {item["name"].removesuffix(":latest") for item in output.json()["models"]}
         config = json.loads((ROOT / "ollama_models.json").read_bytes())
         required = {item["name"].removesuffix(":latest") for item in config.values()}
         models = sorted(required - installed)
+    except _CloudModus:
+        models = []
     except Exception:
         models = ["Ollama antwortet nicht"]
+    installation = ["Ollama antwortet nicht."] if models == ["Ollama antwortet nicht"] else (
+        ["Folgende Modelle fehlen: " + ", ".join(models) + "."] if models else []
+    )
+    try:
+        speech_ok, gpu_mb = await asyncio.to_thread(speech_installation_check)
+    except (OSError, ImportError, RuntimeError, ValueError):
+        speech_ok, gpu_mb = False, 0
+    if not speech_ok:
+        installation.append("Das Modell für die Spracherkennung fehlt oder lässt sich nicht prüfen.")
+    if 0 < gpu_mb < 4096 and not ollama_cpu_only() and not cloud:
+        installation.append("Für deine Grafikkarte empfiehlt Solaris das kleinere Modell im Prozessorbetrieb.")
     try:
         audio = await asyncio.wait_for(asyncio.to_thread(audio_check), timeout=5)
     except (OSError, TimeoutError):
@@ -272,13 +304,16 @@ async def inspect(local_http, repairs, notes):
     studio_problems = await asyncio.to_thread(studio_check)
     checks = [
         {"text": "Backend-Module", "ok": backend_ok},
-        {"text": f"Ollama · {model_directory()}", "ok": not models},
+        ({"text": "KI über Cloud-Zugang (kein lokales Modell)", "ok": True} if cloud else
+         {"text": f"Ollama · {model_directory()}", "ok": not models}),
+        {"text": "Sprachmodell", "ok": speech_ok},
         {"text": "Mikrofon und Audioausgabe", "ok": audio_ok},
         {"text": "Custom-Skills", "ok": not notes},
         {"text": "HUD-Build", "ok": build},
         {"text": "Kommandozentrale, Kreativlabor, Systemkern", "ok": not studio_problems},
     ]
-    state = {"phase": "ready" if all(item["ok"] for item in checks) else "attention",
+    state = {"phase": "ready" if not installation and all(item["ok"] for item in checks) else "attention",
+             "installation": installation,
              "checks": checks, "repairs": repairs, "notes": [*backend, *models, *audio_notes, *notes, *studio_problems], "undo": bool(repairs and evolution.LAST.is_file())}
     await asyncio.to_thread(evolution.write, REPORT, json.dumps(state, ensure_ascii=False).encode())
     return state

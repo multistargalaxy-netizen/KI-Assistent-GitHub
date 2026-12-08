@@ -43,7 +43,8 @@ async def learn(session, topic, model, language):
     if not await session.freigeben("senden", uuid4().hex, label, approval_details, mark_denied=False):
         return ("Cancelled, Sir." if english else "Abgebrochen, Sir."), []
 
-    note, cited = await find_note(session.client, topic, model, language)
+    # Im Cloud-Modus (ohne lokales Modell) über den Gratisanbieter – das Thema ist öffentlich und freigegeben.
+    note, cited = await find_note(getattr(session, "lern_client", None) or session.client, topic, model, language)
     if not note:
         return ("Sir, I found no findings I could substantiate." if english
                 else "Sir, ich habe keine ausreichend belegten Erkenntnisse gefunden."), cited

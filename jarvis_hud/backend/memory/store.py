@@ -121,6 +121,13 @@ class Store:
             fields = "id,text" if table == "facts" else "id,text,path"
             return [dict(row) for row in db.execute(f"SELECT {fields} FROM {table} WHERE vector IS NULL LIMIT 32")]
 
+    def andere_dimension_zuruecksetzen(self, dim):
+        """Vektoren eines anderen Suchmodells verwerfen (z. B. nach Wechsel Cloud ↔ lokal); sie werden neu berechnet."""
+        with self.db() as db:
+            for table in ("facts", "chunks"):
+                db.execute(f"UPDATE {table} SET vector=NULL WHERE vector IS NOT NULL AND length(vector) != ?", (dim * 4,))
+                self.corpus.pop(table, None)
+
     def set_vectors(self, table, rows, vectors):
         with self.db() as db:
             db.executemany(f"UPDATE {table} SET vector=? WHERE id=? AND text=? AND vector IS NULL",

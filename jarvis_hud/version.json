@@ -1,11 +1,7 @@
 {
-  "version": "2.1.6",
+  "version": "2.1.3",
   "repo": "multistargalaxy-netizen/Solaris-II",
   "branch": "main",
-  "datum": "07.12.2026",
-  "distribution": "public",
-  "neu": [
-    "Die App heißt jetzt Solaris II. Talos bleibt der Standardname des Assistenten.",
-    "Updates und Vorschläge nutzen die neue GitHub-Adresse."
-  ]
+  "datum": "08.12.2026",
+  "distribution": "public"
 }

@@ -30,8 +30,12 @@ GROUPS = {
     "ECAPA": ("ecapa", huggingface("speechbrain/spkrec-ecapa-voxceleb"),
               ("hyperparams.yaml", "embedding_model.ckpt", "mean_var_norm_emb.ckpt", "classifier.ckpt", "label_encoder.txt")),
     "XTTS-v2": ("xtts", huggingface("coqui/XTTS-v2"), ("config.json", "model.pth", "vocab.json")),
+    "Whisper (klein)": ("small", huggingface("Systran/faster-whisper-small"),
+                        ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")),
+    "Gedächtnis-Suche": ("e5-small", huggingface("Xenova/multilingual-e5-small"), ("onnx/model_quantized.onnx", "tokenizer.json")),
 }
 EXTRAS = {"ECAPA", "XTTS-v2"}
+NUR_CLOUD = {"Gedächtnis-Suche"}  # nur im Cloud-Modus nötig (lokal sucht Ollama mit nomic-embed-text)
 
 
 def present(path):
@@ -97,11 +101,22 @@ def download_piper(key):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--extras", action="store_true")
+    parser.add_argument("--ohne-xtts", action="store_true", help="Stimmenklonen-Modell (1,8 GB) auslassen")
+    parser.add_argument("--gedaechtnis", action="store_true", help="kleine Gedächtnis-Suche für den Cloud-Modus laden")
+    parser.add_argument("--klein", action="store_true", help="Sparmodus: kleine statt große Spracherkennung laden")
+    parser.add_argument("--check-asr", choices=("auto", "cpu"))
     args = parser.parse_args()
-    root = VoiceModels().root
+    models = VoiceModels()
+    if args.check_asr:
+        device = models.probe_transcription(cpu_only=args.check_asr == "cpu")
+        print(f"ASR_DEVICE={device}", flush=True)
+        return
+    root = models.root
     with httpx.Client(timeout=httpx.Timeout(45, connect=10), follow_redirects=True) as client:
         for label, (folder, source, paths) in GROUPS.items():
-            if label in EXTRAS and not args.extras:
+            if (label in EXTRAS and not args.extras or label == "XTTS-v2" and args.ohne_xtts
+                    or label in NUR_CLOUD and not args.gedaechtnis
+                    or label == "Whisper" and args.klein or label == "Whisper (klein)" and not args.klein):
                 continue
             for name in paths:
                 target = root / folder / name

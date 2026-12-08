@@ -17,10 +17,11 @@ export default function HologramCanvas({ file, viewer = false, rotation, signals
   useEffect(() => {
     const host = container.current
     const canvas = document.createElement('canvas')
-    const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
+    const spar = document.documentElement.classList.contains('spar')
+    const context = canvas.getContext('webgl2', { alpha: true, antialias: !spar })
     if (!context) { setUnavailable(true); return }
-    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: true })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65))
+    const renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: !spar })
+    renderer.setPixelRatio(spar ? 1 : Math.min(window.devicePixelRatio || 1, 1.65))
     renderer.setClearColor(0x000000, 0)
     renderer.localClippingEnabled = viewer
     const labelLayer = viewer ? document.createElement('div') : null

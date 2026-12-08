@@ -385,6 +385,11 @@
 .zj .zj-modal .arguments dd { margin: 0; }
 .zj .zj-modal .arguments pre { color: inherit; }
 .zj .zj-modal.wz-update-fenster { display: grid; gap: 12px; }
+.zj .installation-repair-dialog[open] { display: grid; gap: 12px; }
+.zj .installation-repair-dialog ul { margin: 0; padding-inline-start: 1.4em; overflow-wrap: anywhere; }
+.zj :is(.installation-check, .installation-repair-dialog) p { margin: 0; }
+.zj .installation-check { display: grid; gap: 8px; }
+.zj .start-diagnose .installation-check { margin-block-end: 1rem; }
 .zj .zj-modal.wz-sicherung-dialog[open] { display: grid; gap: 12px; }
 .zj .wz-sicherung-dialog p { margin: 0; }
 .zj .wz-sicherung-dialog .wz-sicherung-pfad {
@@ -699,3 +704,42 @@ html[data-hintergrund]:not([data-hintergrund="ohne"]) .zj[data-schema="hell"]::b
 .zj .zj-kopf > .zj-kopfmitte button.zj-km-gedaechtnis { border-radius: 0 0 18px 0; }
 @media (max-width: 900px) { .zj > .zj-kopf { height: 60px; padding-bottom: 0; } }
 .zj .zj-fehlergrenze { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; border: 1px solid var(--zj-gefahr); border-radius: 14px; }
+
+/* KI-Modell & API: Cloud-Schlüssel, Zustimmung, Ersteinrichtung */
+.ki-zugang { display: grid; gap: 12px; margin-bottom: 14px; color: var(--zj-text, #e6f4ff); }
+.ki-modus { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 12px 14px; border: 1px solid var(--zj-rand-stark, rgb(54 214 255 / .35)); border-radius: 14px;
+  background: var(--zj-akzent-weich, rgb(54 214 255 / .08)); }
+.ki-modus > div { flex: 1 1 260px; }
+.ki-titel { margin: 4px 0 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--zj-akzent, #36d6ff); }
+.ki-anbieter { padding: 12px 14px; border: 1px solid var(--zj-rand, rgb(54 214 255 / .18)); border-radius: 14px; background: rgb(4 10 18 / .55); }
+.ki-anbieter-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ki-hinweis { margin: 4px 0; color: var(--zj-leise, #8fb3c7); font-size: 12.5px; line-height: 1.45; }
+.ki-schritte { margin: 6px 0 8px 18px; padding: 0; color: var(--zj-leise, #8fb3c7); font-size: 12.5px; }
+.ki-zeile { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ki-zeile input { flex: 1 1 220px; min-width: 0; padding: 8px 10px; border-radius: 10px; color: inherit;
+  border: 1px solid var(--zj-rand-stark, rgb(54 214 255 / .35)); background: rgb(2 6 12 / .7); font: 12px var(--mono, monospace); }
+.ki-ok { color: #4ade80; font-size: 12.5px; }
+.ki-grau { color: var(--zj-leise, #8fb3c7); font-size: 12px; }
+.ki-fehler { color: var(--zj-gefahr, #ff6b6b); font-size: 12.5px; }
+.ki-zustimmung { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--zj-rand, rgb(54 214 255 / .18)); font-size: 12.5px; line-height: 1.5; color: var(--zj-leise, #8fb3c7); cursor: pointer; }
+.ki-zustimmung strong { color: var(--zj-text, #e6f4ff); }
+.ki-zustimmung input { margin-top: 3px; accent-color: var(--zj-akzent, #36d6ff); }
+.ki-dialog-hintergrund { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center;
+  background: rgb(2 5 10 / .72); backdrop-filter: blur(7px); }
+.ki-dialog { width: min(44rem, calc(100% - 32px)); max-height: calc(100% - 40px); overflow: auto; padding: 22px 24px;
+  border-radius: 20px; border: 1px solid rgb(54 214 255 / .35); background: linear-gradient(160deg, rgb(8 22 34 / .97), rgb(3 8 14 / .97));
+  box-shadow: 0 24px 60px rgb(0 0 0 / .55), 0 0 0 1px rgb(54 214 255 / .08) inset; color: #e6f4ff; }
+.ki-dialog h2 { margin: 0 0 6px; font-size: 22px; }
+.ki-wahl { display: grid; gap: 10px; margin: 14px 0; }
+.ki-wahl-karte { display: grid; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 16px; cursor: pointer; color: inherit;
+  border: 1px solid rgb(54 214 255 / .25); background: rgb(54 214 255 / .05); }
+.ki-wahl-karte span { color: #8fb3c7; font-size: 12.5px; }
+.ki-wahl-karte.empfohlen { border-color: rgb(54 214 255 / .7); background: rgb(54 214 255 / .12); }
+.ki-wahl-karte:hover, .ki-wahl-karte:focus-visible { border-color: #36d6ff; outline: none; }
+.ki-dialog-fuss { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* Sparmodus (schwacher PC): teure Unschärfe-Effekte aus, Übergänge kurz */
+html.spar *, html.spar *::before, html.spar *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.spar * { transition-duration: .05s !important; }

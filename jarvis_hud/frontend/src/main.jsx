@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createRoot } from 'react-dom/client'
 import AutonomousTask from './AutonomousTask.jsx'
 import BrainControls from './BrainControls.jsx'
+import { KiErsteinrichtung, KiZugang } from './KiEinrichtung.jsx'
 import { BlueprintPanel, BootSequence, ReactorPanel } from './components/hologram/HologramPanels.jsx'
 import useHandTracking from './components/hologram/useHandTracking.js'
 import useHudAudio from './components/hologram/useHudAudio.js'
@@ -10,7 +11,7 @@ import McpExtensions from './McpExtensions.jsx'
 import MemoryPanel, { SourceList } from './MemoryPanel.jsx'
 import OpticalSensor, { ScanImage } from './OpticalSensor.jsx'
 import ForgePanel, { BuilderCard } from './ForgePanel.jsx'
-import VoiceOnboarding, { Readout, ShutdownConfirm } from './VoiceOnboarding.jsx'
+import VoiceOnboarding, { InstallationCheck, InstallationRepairDialog, Readout, ShutdownConfirm } from './VoiceOnboarding.jsx'
 import WorkspacePanel from './WorkspacePanel.jsx'
 import StudioPanel, { STUDIO_SECTIONS, StudioStatus, uploadFile } from './StudioPanel.jsx'
 import { EntwicklerVorschlag, UpdateFenster, UpdatePanel } from './Werkzeuge.jsx'
@@ -391,7 +392,7 @@ const AREAS = [
     ['automatik', 'schedule', 'Zeitplan'], ['automatik', 'shortcuts', 'Routinen'], ['automatik', 'agenten', 'Agenten'], ['automatik', 'mission', 'Missionen'], ['ablaeufe', null, 'Studio (Abläufe)']]],
   ['verbindungen', 'Verbindungen', 'verbindungen', [['verbindungen', 'uebersicht', 'Was ist aktiv?'], ['verbindungen', 'dienste', 'Online-Dienste'], ['verbindungen', 'apis', 'API-Befehle'],
     ['verbindungen', 'access', 'Zugänge'], ['mcp', null, 'Erweiterungen']]],
-  ['system', 'System', 'syscore', [['settings', 'model', 'KI-Anbieter'], ['syscore', 'model', 'Lokale Modelle'], ['settings', 'audio', 'Stimme & Audio'],
+  ['system', 'System', 'syscore', [['settings', 'model', 'KI-Modell & API'], ['syscore', 'model', 'Lokale Modelle'], ['settings', 'audio', 'Stimme & Audio'],
     ['voice', null, 'Sicherheit & Stimmerkennung'], ['settings', 'appearance', 'Aussehen'], ['syscore', 'sprache', 'Sprache'], ['syscore', 'profile', 'Profile'],
     ['syscore', 'sicherung', 'Sicherung'], ['syscore', 'papierkorb', 'Papierkorb'], ['syscore', 'sprachbefehle', 'Sprachbefehle'], ['syscore', 'startdiagnose', 'Startdiagnose'], ['syscore', 'sicherheit', 'Sicherheit'], ['settings', 'update', 'Update'], ['forge', null, 'Entwicklung & Vorschläge']]],
 ]
@@ -447,7 +448,7 @@ const STUDIO_GROUPS = {
 }
 const studioTab = section => Object.keys(STUDIO_GROUPS).find(key => STUDIO_GROUPS[key].includes(section)) ?? 'studio'
 const groupSections = tab => Object.fromEntries((STUDIO_GROUPS[tab] ?? []).map(id => [id, STUDIO_SECTIONS[id]]))
-const SETTINGS_SECTIONS = { model: 'KI-Modell', audio: 'Stimme & Audio', appearance: 'Oberfläche & Module', update: 'Update' }
+const SETTINGS_SECTIONS = { model: 'KI-Modell & API', audio: 'Stimme & Audio', appearance: 'Oberfläche & Module', update: 'Update' }
 const WORK_SECTIONS = { notes: 'Notizbuch', templates: 'Prompt-Vorlagen', history: 'Chatverlauf' }
 const SEARCH_ENTRIES = MENU_ENTRIES.filter(entry => entry.tab !== 'hud').map((entry, index) => {
   const words = entry.section
@@ -707,6 +708,8 @@ function App() {
   const [model, setModel] = useState('checking')
   const [localModels, setLocalModels] = useState(null)
   const [brain, setBrain] = useState(null)
+  const [kiStatus, setKiStatus] = useState(null)
+  const [kiSpaeter, setKiSpaeter] = useState(false)
   const [metrics, setMetrics] = useState({})
   const [busy, setBusy] = useState(false)
   const [approval, setApproval] = useState(null)
@@ -729,6 +732,7 @@ function App() {
   const [curiosity, setCuriosity] = useState(null)
   const [uiScale, setUiScale] = useState(null)
   const [voiceError, setVoiceError] = useState('')
+  const lastVoiceError = useRef('')
   const [reopenSetup, setReopenSetup] = useState(false)
   const [shutdown, setShutdown] = useState(null)
   const confirmedShutdown = shutdown?.phase === 'closing'
@@ -778,10 +782,14 @@ function App() {
   }, [])
   const moveScreenRef = useRef(null)
   const [screens, setScreens] = useState([])
+  const [installationCheckAvailable, setInstallationCheckAvailable] = useState(false)
+  const [installationPromptDismissed, setInstallationPromptDismissed] = useState(false)
+  const [installationIssues, setInstallationIssues] = useState([])
   const [autoZoom, setAutoZoom] = useState(null)
   const loadScreens = useCallback(async () => {
     try {
       const api = window.pywebview?.api
+      setInstallationCheckAvailable(Boolean(api?.check_installation))
       if (!api?.displays) return
       const list = await api.displays()
       if (Array.isArray(list)) setScreens(list)
@@ -1097,6 +1105,11 @@ function App() {
             setVisionStatus(event.vision ?? 'checking')
             setMemoryModel(event.memory ?? 'checking')
             break
+          case 'ki_status':
+            setKiStatus(event)
+            // Sparmodus: ruhigere Animationen und schlankere Grafik auf schwachen PCs
+            document.documentElement.classList.toggle('spar', Boolean(event.sparmodus?.aktiv))
+            break
           case 'brain_state':
             setBrain(event)
             if (event.attempting) setReply('')
@@ -1148,6 +1161,14 @@ function App() {
             }
             break
           case 'startup_diagnostics': setDiagnostics(event); break
+          case 'installation_issue': {
+            const finding = {
+              ollama: 'Das lokale Denkmodell konnte die Anfrage nicht ausführen.',
+              speech: 'Die Spracherkennung konnte das Modell nicht verwenden.',
+            }[event.component]
+            if (finding) setInstallationIssues(current => current.includes(finding) ? current : [...current, finding])
+            break
+          }
           case 'nothalt': setNotHalt(Boolean(event.aktiv)); break
           case 'diktat':
             clearTimeout(diktatTimer.current)
@@ -1156,6 +1177,7 @@ function App() {
               diktatTimer.current = setTimeout(() => setDiktat(null), event.error ? 7000 : 3500)
             break
           case 'audio_state': setAudioRoute(event); break
+          case 'audio_pegel': window.dispatchEvent(new CustomEvent('solaris-pegel', { detail: event })); break
           case 'workspace_library': setLibrary(event); break
           case 'studio_state':
             setStudio(event)
@@ -1251,8 +1273,18 @@ function App() {
               setBands(Array.isArray(event.bands) ? event.bands : [])
             }
             break
-          case 'voice_transcript': addMessage('user', event.text); break
-          case 'voice_error': setVoiceError(event.text); addMessage('error', event.text); break
+          case 'voice_transcript':
+            lastVoiceError.current = ''
+            setVoiceError('')
+            addMessage('user', event.text)
+            break
+          case 'voice_error':
+            setVoiceError(event.text)
+            if (event.text !== lastVoiceError.current) {
+              lastVoiceError.current = event.text
+              addMessage('error', event.text)
+            }
+            break
           case 'voice_conversation_ended':
             setLevel(0)
             setBands([])
@@ -1414,6 +1446,9 @@ function App() {
     if (connected && DESKTOP) send('baumeister_get', {})
   }, [connected, send])
   useEffect(() => {
+    if (connected) send('ki_status', {})
+  }, [connected, send])
+  useEffect(() => {
     if (connected) send('ui_tab', { tab })
   }, [tab, connected, send])
   useEffect(() => {
@@ -1501,7 +1536,31 @@ function App() {
     resume={tab === 'hud' && resumeEntry ? { label: resumeEntry.label, area: resumeEntry.areaLabel,
       open: () => { openEntry(resumeEntry); setResumeEntry(null) } } : null}
     busy={busy} alarm={alarm} sound={sound} />
+  const installationFindings = [...(diagnostics?.installation ?? []), ...installationIssues]
+  // Schutz vor Endlosschleife: Hat eine Nachinstallation dieselben Befunde schon einmal bearbeitet und sie sind
+  // nach dem Neustart immer noch da, öffnet Solaris das Fenster nicht erneut von selbst (sonst: prüfen → installieren
+  // → Neustart → prüfen → installieren …). Stattdessen ein Hinweis; die Prüfung bleibt unter System › Startdiagnose.
+  const reparaturSchluessel = installationFindings.join('|')
+  const reparaturWiederholt = Boolean(reparaturSchluessel) && (() => {
+    try {
+      const letzte = JSON.parse(localStorage.getItem('solaris-reparatur') || 'null')
+      return letzte?.befunde === reparaturSchluessel && Date.now() - letzte.zeit < 6 * 3600 * 1000
+    } catch { return false }
+  })()
+  const reparaturMerken = () => {
+    try { localStorage.setItem('solaris-reparatur', JSON.stringify({ befunde: reparaturSchluessel, zeit: Date.now() })) } catch {}
+  }
+  const reparaturHinweis = useRef(false)
+  useEffect(() => {
+    if (!reparaturWiederholt || reparaturHinweis.current) return
+    reparaturHinweis.current = true
+    setStudioNotice({ text: 'Die letzte Nachinstallation hat das Problem nicht behoben: ' + installationFindings[0]
+      + ' Details und erneute Prüfung unter System › Startdiagnose.', error: true })
+  }, [reparaturWiederholt])
+  const installationPrompt = DESKTOP && installationCheckAvailable && !installationPromptDismissed && !voice.ptt
+    && !busy && !approval && !shutdown && wz.update?.laeuft == null && installationFindings.length > 0 && !reparaturWiederholt
   const startReport = <section className="start-diagnose">
+    {DESKTOP && installationCheckAvailable && <InstallationCheck disabled={busy || Boolean(approval) || wz.update?.laeuft != null} />}
     <p className="studio-empty">{!diagnostics || diagnostics.phase === 'disabled' ? 'Beim letzten Start wurde keine Diagnose ausgeführt.' : diagnostics.repairs?.length
       ? 'Beim Start wurde ein Fehler gefunden und automatisch repariert.' : {
         ready: 'Beim Start war alles in Ordnung.', attention: 'Beim Start gab es Hinweise – siehe unten.', checking: 'Die Startdiagnose läuft gerade …',
@@ -1543,6 +1602,7 @@ function App() {
                 <section className="panel" aria-label={SETTINGS_SECTIONS[settingsSection]}>
                   <div className="panel-caption"><h2>{SETTINGS_SECTIONS[settingsSection]}</h2></div>
                   <div className="module-body settings-group">
+                    {settingsSection === 'model' && <KiZugang status={kiStatus} send={send} connected={connected} />}
                     {settingsSection === 'model' && <BrainControls brain={brain} connected={connected} busy={busy}
                       localStatus={modelText[model]} models={localModels} onSelect={mode => send('brain_select', { mode })} />}
                     {settingsSection === 'audio' && <>
@@ -1671,10 +1731,14 @@ function App() {
           send('wunsch_add', { text: text.length >= 6 ? text : 'Neue Funktion: ' + text })
           setStudioNotice({ text: 'Auf die Wunschliste gesetzt. Unter Entwicklung & Vorschläge kannst du ihn vorbereiten.' })
         }} />
-      {DESKTOP && voiceSettings && diagnostics && !['checking'].includes(diagnostics.phase) && (!voiceSettings.setup_completed || reopenSetup) && <VoiceOnboarding identity={identity} audioRoute={audioRoute} settings={voiceSettings}
+      {!installationPrompt && DESKTOP && voiceSettings && diagnostics && !['checking'].includes(diagnostics.phase) && (!voiceSettings.setup_completed || reopenSetup) && <VoiceOnboarding identity={identity} audioRoute={audioRoute} settings={voiceSettings}
         calibration={calibration} sample={voiceSample} voice={voice} voiceError={voiceError} send={send} rotation={rotation} signals={signals}
-        sound={sound} reactorDesign={activeReactorDesign} />}
-      {connected && identity.loaded && (namePicker || !identity.chosen) && <NamePicker identity={identity} send={send} first={!identity.chosen} onClose={() => setNamePicker(false)}
+        sound={sound} reactorDesign={activeReactorDesign} installationCheckAvailable={installationCheckAvailable} />}
+      {!installationPrompt && connected && identity.chosen && brain && brain.local === false && !brain.available?.length && !kiSpaeter &&
+        <KiErsteinrichtung status={kiStatus} send={send} connected={connected} onSpaeter={() => setKiSpaeter(true)} />}
+      {installationPrompt && <InstallationRepairDialog findings={installationFindings} onStart={reparaturMerken}
+        onClose={() => setInstallationPromptDismissed(true)} />}
+      {!installationPrompt && connected && identity.loaded && (namePicker || !identity.chosen) && <NamePicker identity={identity} send={send} first={!identity.chosen} onClose={() => setNamePicker(false)}
         person={currentPerson?.anrede || currentPerson?.name || ''} reactorDesign={reactorDesign}
         onSaveReactor={saveReactorDesign} onPreview={setDesignPreview} />}
       {avatarDialog && <AvatarDialog identity={identity} palette={palette} onClose={() => setAvatarDialog(false)}

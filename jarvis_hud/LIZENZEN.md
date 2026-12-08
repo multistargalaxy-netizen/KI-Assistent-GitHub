@@ -14,8 +14,8 @@
 | Bestandteil | Lizenz und Quelle |
 | --- | --- |
 | Ollama | [MIT](https://github.com/ollama/ollama/blob/main/LICENSE) |
-| Qwen2.5 7B / 32B für Chat | Apache 2.0. [7B](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct) · [32B](https://huggingface.co/Qwen/Qwen2.5-32B-Instruct) |
-| Qwen2.5-Coder 7B / 32B | Apache 2.0. [7B](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct) · [32B](https://huggingface.co/Qwen/Qwen2.5-Coder-32B-Instruct) |
+| Qwen2.5 1.5B / 7B / 32B für Chat | Apache 2.0. [1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) · [7B](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct) · [32B](https://huggingface.co/Qwen/Qwen2.5-32B-Instruct) |
+| Qwen2.5-Coder 1.5B / 7B / 32B | Apache 2.0. [1.5B](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) · [7B](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct) · [32B](https://huggingface.co/Qwen/Qwen2.5-Coder-32B-Instruct) |
 | Qwen2.5-VL 7B und Qwen3-VL 2B für Bildanalyse | Apache 2.0. [7B](https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct) · [2B](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) |
 | Nomic Embed Text v1.5 | [Apache 2.0](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) |
 | Faster-Whisper Large v3 Turbo | [MIT](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo) |

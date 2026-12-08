@@ -26,8 +26,10 @@ from core import startup_diagnostics
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from llm.brain_router import BrainRouter, BrainUnavailable, LABELS as BRAIN_LABELS, LOCAL_MODEL, OLLAMA_URL, public_text, voice_switch
+from llm.brain_router import BrainRouter, BrainUnavailable, CloudKlient, LABELS as BRAIN_LABELS, LOCAL_MODEL, OLLAMA_URL, public_text, voice_switch
 from llm.local_models import model_states
+from llm import ki_modus
+import leistung as LEISTUNG
 from memory.service import (
     MemoryService, database_path, grounded_answer, local_vault_folder,
     recall_context, remember_request, sources_for, wants_documents,
@@ -629,20 +631,26 @@ async def lifespan(app: FastAPI):
 
             display = DesktopDisplay(ROOT / ".runtime" / "desktop-display.txt", int(desktop_pid), jarvis_window)
         audio_task = asyncio.create_task(voice.router.watch(announce_audio, display.is_lg if display else None))
-        brain = BrainRouter(client, env, gpu_load)
+        brain = BrainRouter(client, env, gpu_load, local_available=not ki_modus.nur_cloud())
         app.state.brain = brain
+        app.state.env_basis = env
         app.state.home_assistant = HomeAssistant(local_http, env.get("HA_URL", "").strip(), env.get("HA_TOKEN", "").strip())
         home = app.state.home_assistant
         room_task = (asyncio.create_task(room_voice(home, everyday))
                      if home.enabled and env.get("JARVIS_ROOM_VOICE", "").lower() == "true" else None)
+        # Cloud-Modus ohne lokales Modell: Lernen läuft über den Gratisanbieter.
+        # Öffentliche Themen immer, das Selbstlernen aus deinen Fragen nur mit Zustimmung (Gedächtnis & PC-Steuerung über Cloud).
+        app.state.lern_client = None if brain.local_available else CloudKlient(brain)
+        lern_privat = client if brain.local_available else CloudKlient(brain, lambda: ki_modus.lesen()["cloud_voll"])
         app.state.learning_topic = env.get("JARVIS_PUBLIC_LEARNING_TOPIC", "").strip()
         app.state.learning_path = ROOT / ".runtime" / "web-learning.json"
         learning_task = (
-            asyncio.create_task(web_learning.recurring(client, app.state.learning_topic, MODEL, app.state.learning_path))
+            asyncio.create_task(web_learning.recurring(app.state.lern_client or client, app.state.learning_topic, MODEL,
+                                                       app.state.learning_path))
             if 1 <= len(app.state.learning_topic) <= 400 else None
         )
         app.state.curiosity = Curiosity(
-            client, MODEL, memory, everyday.sessions, ROOT / ".runtime" / "curiosity.json",
+            lern_privat, MODEL, memory, everyday.sessions, ROOT / ".runtime" / "curiosity.json",
             busy=lambda: gpu_load() > 70 or any(getattr(item, "chat_busy", False) for item in tuple(everyday.sessions)),
         )
         curiosity_task = asyncio.create_task(app.state.curiosity.run())
@@ -967,6 +975,7 @@ class Session:
         self.connected = True
         self.client = socket.app.state.ollama
         self.brain = socket.app.state.brain
+        self.lern_client = getattr(socket.app.state, "lern_client", None)
         self.brain_mode = "ollama" if remote else self.brain.default_mode
         self.brain_active = ("ollama", MODEL)
         self.brain_pending = None
@@ -1039,7 +1048,30 @@ class Session:
         active, model = self.brain_active
         await self.send("brain_state", mode=self.brain_mode, active=active, model=model,
                         attempting=self.brain_pending, reason=self.brain_reason,
-                        available=list(self.brain.providers), can_remote=self.brain.can_remote(self.brain_mode))
+                        available=list(self.brain.providers), can_remote=self.brain.can_remote(self.brain_mode),
+                        local=self.brain.local_available, cloud_voll=self.cloud_voll())
+
+    def cloud_voll(self):
+        # Gedächtnis & PC-Werkzeuge über die Cloud nur mit ausdrücklicher Zustimmung (nie über Telegram)
+        return not self.remote and ki_modus.lesen()["cloud_voll"]
+
+    async def ki_status(self, **extra):
+        zugang = {eintrag["key"]: eintrag["set"] for eintrag in SECRETS_STORE.status()}
+        daten = ki_modus.lesen()
+        await self.send("ki_status", modus=daten["modus"], cloud_voll=daten["cloud_voll"],
+                        lokal=self.brain.local_available, anbieter=list(self.brain.providers),
+                        schluessel={"groq": bool(zugang.get("GROQ_API_KEY")), "gemini": bool(zugang.get("GEMINI_API_KEY"))},
+                        sparmodus=await asyncio.to_thread(LEISTUNG.zustand), **extra)
+
+    async def ki_neu_laden(self):
+        basis = getattr(self.socket.app.state, "env_basis", {}) or {}
+        env = {**basis, **{key: value for key, value in SECRETS_STORE.env().items() if value and not basis.get(key)}}
+        await self.brain.reload(env)
+        for session in list(SESSIONS):
+            if not session.remote and not session.brain.supports(session.brain_mode):
+                session.brain_mode = session.brain.default_mode
+            with suppress(Exception):
+                await session.brain_state()
 
     async def select_brain(self, mode):
         if self.remote or not isinstance(mode, str) or not self.brain.supports(mode):
@@ -1055,6 +1087,47 @@ class Session:
         self.brain_pending = None if completed else provider
         self.brain_reason = reason
         await self.brain_state()
+
+    async def mikrofon_aktion(self, kind, message):
+        """Mikrofon wählen, testen und die passende Windows-Einstellung öffnen."""
+        router = self.voice.router
+        if kind == "audio_mikrofon":
+            kennung = message.get("id")
+            if router.mikrofon_waehlen(kennung if isinstance(kennung, str) and kennung else None):
+                await self.send("audio_state", **router.state())
+            return
+        if kind == "audio_pruefen":
+            router.gesperrt_zeit = 0.0
+            await self.send("audio_state", **router.state())
+            return
+        if kind == "audio_windows":
+            ziel = {"datenschutz": "ms-settings:privacy-microphone", "sound": "ms-settings:sound"}.get(message.get("ziel"))
+            if ziel:
+                try:
+                    os.startfile(ziel)
+                except (AttributeError, OSError):
+                    pass
+            return
+        if getattr(self, "_mikrofon_test", False):
+            return
+        self._mikrofon_test = True
+        loop = asyncio.get_running_loop()
+
+        def melden(pegel):
+            asyncio.run_coroutine_threadsafe(self.send("audio_pegel", pegel=round(pegel, 3)), loop)
+
+        try:
+            from audio.mikrofon_test import messen
+
+            hoechst, name = await asyncio.to_thread(messen, router, melden)
+            await self.send("audio_pegel", fertig=True, hoechst=round(hoechst, 3), name=name)
+        except Exception as error:  # alles, was beim Öffnen schiefgehen kann, verständlich melden
+            text = str(error) if isinstance(error, RuntimeError) and str(error) else "Das Mikrofon lässt sich nicht öffnen."
+            if router.windows_sperre():
+                text = "Windows sperrt das Mikrofon für Desktop-Apps."
+            await self.send("audio_pegel", fertig=True, hoechst=0, fehler=text)
+        finally:
+            self._mikrofon_test = False
 
     async def metrics(self):
         next_probe = 0.0
@@ -1710,7 +1783,7 @@ class Session:
                 await self.send("studio_translation", phase="working")
                 result = await self.brain.complete(
                     self.brain_mode, model=STUDIO.chat_model or MODEL, external_text=None, report=self.brain_report,
-                    temperature=0.1, messages=[
+                    full_cloud=self.cloud_voll(), temperature=0.1, messages=[
                         {"role": "system", "content": f"Du bist ein professioneller Übersetzer. Übersetze den Text "
                          f"des Nutzers präzise und natürlich ins {target}. Behalte Formatierung und Zeilenumbrüche bei. "
                          "Gib ausschließlich die Übersetzung aus, ohne Erklärung."},
@@ -1721,7 +1794,30 @@ class Session:
                 STUDIO.set_settings(message.get("settings"))
             elif kind == "studio_secret":
                 await asyncio.to_thread(SECRETS_STORE.save, str(message.get("key")), message.get("value"))
-                await self.send("studio_notice", text="Zugang gespeichert. Neue KI-Anbieter sind nach einem Neustart aktiv.")
+                await self.ki_neu_laden()
+                await self.send("studio_notice", text="Zugang gespeichert und sofort aktiv.")
+            elif kind == "ki_status":
+                await self.ki_status()
+            elif kind == "ki_sparmodus":
+                wert = str(message.get("wert") or "auto")
+                await asyncio.to_thread(ki_modus.schreiben, sparmodus=wert if wert in ("an", "aus") else "auto")
+                await self.ki_status()
+            elif kind == "ki_cloud_voll":
+                await asyncio.to_thread(ki_modus.schreiben, cloud_voll=message.get("an") is True)
+                await self.ki_status()
+                await self.brain_state()
+            elif kind in ("ki_schluessel", "ki_test"):
+                anbieter = str(message.get("anbieter") or "")
+                if anbieter not in ki_modus.TEST:
+                    raise ValueError("Unbekannter Anbieter.")
+                name = ki_modus.TEST[anbieter][1]
+                schluessel = str(message.get("schluessel") or "").strip() if kind == "ki_schluessel" else \
+                    SECRETS_STORE.load().get(name, "")
+                ok, text = await ki_modus.verbindung_testen(anbieter, schluessel)
+                if ok and kind == "ki_schluessel":
+                    await asyncio.to_thread(SECRETS_STORE.save, name, schluessel)
+                    await self.ki_neu_laden()
+                await self.ki_status(test={"anbieter": anbieter, "ok": ok, "text": text})
             elif kind == "studio_collection_create":
                 ident = await asyncio.to_thread(KNOWLEDGE.create, message.get("name"))
                 STUDIO.set_collection(ident)
@@ -2712,6 +2808,7 @@ class Session:
                 await self.send("answer", text=answer)
                 return answer
             external_text = None
+            voll = self.cloud_voll()
             if not self.remote:
                 facts, chunks = await self.memory.recall(prompt)
                 if studio and studio["documents"] and chunks and not STUDIO.attachments:
@@ -2763,6 +2860,7 @@ class Session:
                 result = await self.brain.complete(
                     self.brain_mode, model=(studio and studio["model"]) or MODEL, messages=messages + turn,
                     external_text=external_text if attempt == 0 else None, report=self.brain_report,
+                    full_cloud=voll,
                     temperature=studio["temperature"] if studio else 0.2,
                     **({"max_tokens": studio["max_tokens"]} if studio and studio.get("max_tokens") else {}),
                     report_delta=None if (self.remote or self.web_mode == "research" or any(
@@ -2784,7 +2882,7 @@ class Session:
                         or TOOL_TALK.search(response.content)):
                     retry = await self.brain.complete(
                         self.brain_mode, model=(studio and studio["model"]) or MODEL, report=self.brain_report,
-                        temperature=0.2, external_text=None,
+                        temperature=0.2, external_text=None, full_cloud=voll,
                         messages=[{"role": "system", "content": system + "\nAntworte ausschließlich auf "
                                    + SPRACHEN.name(language or SPRACHEN.primary())
                                    + ". Erwähne keine Funktionen, Werkzeuge oder Parameter."},
@@ -2805,6 +2903,7 @@ class Session:
                     elif not self.remote and re.search(r"selbst\s+einbauen|einbauen\s+soll|f(?:ä|ae)higkeit\s+(?:noch\s+)?nicht", answer, re.I):
                         self.pending_wish = prompt
                     turn.append({"role": "assistant", "content": answer})
+                    self.lokal_fehler = 0
                     await self.send("answer", text=answer, sources=self.web_sources or None)
                     break
                 calls = response.tool_calls[:4]
@@ -2839,10 +2938,29 @@ class Session:
                 detail = "Der lokale Ollama-Dienst ist gerade nicht erreichbar. Starten Sie JARVIS neu."
             elif code == 404:
                 detail = f"Der lokale Dienst findet {MODEL} nicht. Prüfen Sie die Modelle im Einrichtungsassistenten."
+            elif code == 500:
+                reason = str(getattr(error, "body", "")).casefold()
+                if any(word in reason for word in ("out of memory", "system memory", "allocate memory", "insufficient memory")):
+                    detail = "Das Denkmodell braucht mehr freien Speicher. Schließe andere Programme oder nutze „Installation prüfen“ unter System → Startdiagnose."
+                elif any(word in reason for word in ("cuda", "rocm", "vulkan", "gpu", "runner process", "model runner")):
+                    detail = "Ollama konnte das Denkmodell nicht starten. Starte Talos neu. Unter System → Startdiagnose kannst du die Installation prüfen und automatisch umstellen."
+                else:
+                    detail = "Ollama konnte die Anfrage nicht ausführen (HTTP 500). Starte Talos neu. Falls der Fehler bleibt, nutze „Installation prüfen“ unter System → Startdiagnose."
             else:
-                detail = f"Der lokale Ollama-Dienst meldet HTTP {code or 'unbekannt'}. Details stehen in .runtime/ollama.log."
+                detail = f"Der lokale Ollama-Dienst meldet HTTP {code or 'unbekannt'}. Starte Talos neu und versuche es erneut."
+            # Lokales Modell zu langsam oder zu wenig Speicher: Schnellstart (Cloud) vorschlagen
+            langsam = isinstance(error, APITimeoutError) or (code == 500 and "speicher" in detail.casefold())
+            if langsam:
+                self.lokal_fehler = getattr(self, "lokal_fehler", 0) + 1
+                detail += (" Tipp: Das lokale Modell ist für diesen PC wohl zu langsam. Mit Schnellstart (Cloud-KI) "
+                           "antwortet der Assistent in Sekunden – umstellen unter Einstellungen › KI-Modell & API."
+                           if self.lokal_fehler >= 2 else
+                           " Tipp: Auf schwächeren PCs ist Schnellstart (Cloud-KI) meist viel schneller – "
+                           "umstellen unter Einstellungen › KI-Modell & API.")
             answer = f"Sir, {detail}"
             await self.send("error", text=answer)
+            if self.desktop and not self.remote and code in {404, 500}:
+                await self.send("installation_issue", component="ollama")
             return answer
         except BrainUnavailable as error:
             answer = f"Sir, {error}"
@@ -2982,7 +3100,7 @@ class Session:
                 if kind == "ui_tab":
                     self.ui_tab = str(message.get("tab") or "hud")[:20]
                     continue
-                if isinstance(kind, str) and kind.startswith("studio_") and not self.remote:
+                if isinstance(kind, str) and (kind.startswith("studio_") or kind.startswith("ki_")) and not self.remote:
                     await self.studio_action(kind, message)
                     continue
                 if isinstance(kind, str) and kind.startswith("wz_") and not self.remote:
@@ -2996,6 +3114,9 @@ class Session:
                         from .workspace import library
 
                         await self.send("workspace_library", **await asyncio.to_thread(library))
+                    continue
+                if kind in ("audio_mikrofon", "audio_pruefen", "audio_windows", "audio_test"):
+                    await self.mikrofon_aktion(kind, message)
                     continue
                 if kind == "audio_select":
                     valid, announcement = self.voice.router.choose(message.get("mode"))
